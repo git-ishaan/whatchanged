@@ -27,7 +27,7 @@ Run on 2026-10-31 against the latest version of each package on registry.npmjs.o
 
 **Assumptions from the PRD:**
 
-- *Tolerant parsing works on minified and bundled code:* confirmed. Zero unparsed files across all 20 packages, including the minified bundles in axios, dotenv, lodash and zod. Babel overflows its own stack on expressions nested deeper than about 5,000 levels; none of these packages comes close. Such files are reported as unscanned.
+- *Tolerant parsing works on minified and bundled code:* confirmed. Zero unparsed files across all 20 packages, including the minified bundles in axios, dotenv, lodash and zod. Babel overflows its own stack on expressions nested deeper than about 5,000 levels on macOS (less on Windows, where threads get a smaller stack); none of these packages comes close. Such files are reported as unscanned.
 - *`gitHead` is present for enough packages to make F10 useful:* 18 of 20 have it (bcrypt and core-js don't), so F10 is viable.
 
 **Speed** (cold cache, both tarballs downloaded): median 1.7 s per package diff across 10 popular pairs, against a PRD target under 3 s. The large ones: typescript 5.6.3..5.7.2 takes 2.9 s warm (9 MB compiler file) and next 15.0.3..15.0.4 takes 9.4 s warm (6,790 files, 62 MB of JavaScript per version). Cold runs of those two are limited by download speed (about 60 MB of tarballs).
