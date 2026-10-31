@@ -108,7 +108,7 @@ describe("output and exit codes", () => {
     const r = await cli("left-pad-utils@2.0.0..2.0.1", "@scope/quiet@1.0.0..1.1.0", "--markdown");
     assert.match(r.stdout, /^### whatchanged: 2 dependency updates/);
     assert.match(r.stdout, /⚠️ \*\*left-pad-utils\*\* 2\.0\.0 → 2\.0\.1: new capabilities \(high\)/);
-    assert.match(r.stdout, /\| \+ \| network \| https module \| \[`lib\/index\.js:1`\]\(https:\/\/unpkg\.com\/left-pad-utils@2\.0\.1\/lib\/index\.js\) \| high \|/);
+    assert.match(r.stdout, /\| \+ \| network \| https module \| \[`lib\/index\.js:1`\]\(https:\/\/app\.unpkg\.com\/left-pad-utils@2\.0\.1\/files\/lib\/index\.js#L1\) \| high \|/);
     assert.match(r.stdout, /Provenance: 2\.0\.0 has provenance, 2\.0\.1 no provenance\./);
     assert.match(r.stdout, /✅ \*\*@scope\/quiet\*\* 1\.0\.0 → 1\.1\.0: no new capabilities/);
   });

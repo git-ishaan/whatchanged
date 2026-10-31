@@ -48,7 +48,8 @@
             "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 } }
           }
         },
-        "sample": { "type": "string", "description": "For URLs: an example URL on the host named in detail" }
+        "sample": { "type": "string", "description": "For URLs: an example URL on the host named in detail" },
+        "allowed": { "type": "boolean", "description": "The policy (.whatchanged.yml) allows this capability for this package" }
       }
     },
     "package": {
@@ -80,6 +81,19 @@
             "required": ["file", "reason"],
             "additionalProperties": false,
             "properties": { "file": { "type": "string" }, "reason": { "type": "string" } }
+          }
+        },
+        "source": {
+          "type": "object",
+          "description": "With --source: published files compared with the repository at gitHead",
+          "required": ["status", "missing"],
+          "additionalProperties": false,
+          "properties": {
+            "status": { "enum": ["compared", "built", "unavailable"] },
+            "reason": { "type": "string" },
+            "repo": { "type": "string", "description": "owner/name@commit" },
+            "missing": { "type": "array", "items": { "type": "string" }, "description": "Published code files not in the repository" },
+            "newMissing": { "type": "array", "items": { "type": "string" }, "description": "Missing files that are also new in this version" }
           }
         },
         "files": {

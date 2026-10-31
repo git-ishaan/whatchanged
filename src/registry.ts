@@ -13,6 +13,7 @@ export interface Manifest {
   name: string;
   version: string;
   gitHead?: string;
+  repository?: string | { type?: string; url?: string; directory?: string };
   dist: {
     tarball: string;
     integrity?: string;

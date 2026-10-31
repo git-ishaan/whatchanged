@@ -21,6 +21,8 @@ export interface DiffInput {
   from: { version: string; scan: VersionScan; provenance: Provenance } | null;
   to: { version: string; scan: VersionScan; provenance: Provenance };
   fileCounts: { added: number; removed: number };
+  /** Capabilities the policy allows for this package. */
+  allowed?: ReadonlySet<Capability>;
 }
 
 /** What the new version can do that the old one couldn't (and the reverse), with a risk level for each. */
@@ -53,6 +55,12 @@ export function diffVersions(input: DiffInput): PackageDiff {
   for (const c of added) {
     if (gainsNetwork && gainsAllEnv && (c.capability === "network" || c.detail === ALL_ENV)) c.risk = "high";
     else if (c.detail === ALL_ENV && c.risk === "info") c.risk = "review";
+  }
+  for (const c of added) {
+    if (input.allowed?.has(c.capability)) {
+      c.risk = "info";
+      c.allowed = true;
+    }
   }
 
   const oldUnscanned = new Set((input.from?.scan.unscanned ?? []).map((u) => u.file));

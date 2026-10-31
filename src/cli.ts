@@ -6,6 +6,7 @@ import { LockfileError } from "./lockfile/parse.js";
 import { type PackageDiff, type Report, type Risk, RISK_ORDER, type Skipped } from "./model.js";
 import { DEFAULT_REGISTRY, defaultCacheDir, Registry, RegistryError } from "./registry.js";
 import { renderMarkdown, renderText, summary } from "./render.js";
+import { allowedFor, localPolicy, type Policy, PolicyError, policyAt, readPolicyFile } from "./policy.js";
 import { TarError } from "./tar.js";
 
 export const VERSION: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
@@ -30,6 +31,9 @@ Options
   --no-color                      no colors (NO_COLOR is respected too)
   --registry <url>                npm registry (default ${DEFAULT_REGISTRY})
   --no-cache                      don't read or write the tarball cache
+  --source                        also compare published files with the GitHub repository at the
+                                  commit each version was published from (uses GITHUB_TOKEN if set)
+  --config <path>                 policy file (default .whatchanged.yml; in lockfile mode, as committed at <base>)
   -h, --help                      show this help
   -v, --version                   show the version
 
@@ -66,6 +70,8 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         "no-color": { type: "boolean", default: false },
         registry: { type: "string" },
         "no-cache": { type: "boolean", default: false },
+        config: { type: "string" },
+        source: { type: "boolean", default: false },
         help: { type: "boolean", short: "h", default: false },
         version: { type: "boolean", short: "v", default: false },
       },
@@ -86,12 +92,17 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
 
   const registryUrl = v.registry ?? io.env.npm_config_registry ?? DEFAULT_REGISTRY;
   const registry = new Registry({ registry: registryUrl, cacheDir: v["no-cache"] ? null : defaultCacheDir(), ...(io.fetch ? { fetch: io.fetch } : {}) });
-  const comparer = new Comparer(registry);
+  const comparer = new Comparer(registry, undefined, v.source ? { api: io.env.GITHUB_API_URL ?? "https://api.github.com", ...(io.env.GITHUB_TOKEN ? { token: io.env.GITHUB_TOKEN } : {}), ...(io.fetch ? { fetch: io.fetch } : {}) } : undefined);
   const progress = io.isTTY && !v.json && !v.markdown && !v.quiet ? (s: string) => io.stderr(s) : () => {};
 
   let ranges: PackageRange[];
+  let policy: Policy | undefined;
   const skipped: Skipped[] = [];
   try {
+    // In lockfile mode the policy comes from the base ref, so a pull request can't loosen its own check.
+    if (v.config) policy = readPolicyFile(v.config);
+    else if (v["lockfile-diff"]) policy = policyAt(io.cwd, v["lockfile-diff"].split("..")[0] ?? "");
+    else policy = localPolicy(io.cwd);
     if (v["lockfile-diff"]) {
       const changes = lockfileChanges(io.cwd, v["lockfile-diff"], v.lockfile);
       ranges = changes.ranges;
@@ -113,7 +124,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
       const [i, range] = next;
       progress(`Comparing ${range.name} ${range.from ?? ""}${range.from === null ? "(new)" : ""}..${range.to}`);
       try {
-        results[i] = await comparer.compare(range);
+        results[i] = await comparer.compare(range, allowedFor(policy, range.name));
       } catch (err) {
         if (!(err instanceof RegistryError || err instanceof TarError)) throw err;
         skipped.push({ name: `${range.name}@${range.to}`, reason: err.message });
@@ -152,7 +163,7 @@ function usage(io: CliIo, message: string): number {
 }
 
 function fail(io: CliIo, err: unknown): number {
-  if (err instanceof RegistryError || err instanceof LockfileError || err instanceof TarError) {
+  if (err instanceof RegistryError || err instanceof LockfileError || err instanceof TarError || err instanceof PolicyError) {
     io.stderr(err.message);
     return 2;
   }

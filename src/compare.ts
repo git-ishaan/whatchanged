@@ -1,7 +1,8 @@
 import { diffVersions } from "./diff.js";
-import type { PackageDiff, VersionScan } from "./model.js";
+import type { Capability, PackageDiff, VersionScan } from "./model.js";
 import { compareVersions, provenanceOf, type Manifest, type Registry, RegistryError } from "./registry.js";
 import { scanVersion } from "./scan/index.js";
+import { checkSource, type SourceOptions } from "./source.js";
 import { readTarball, type TarLimits, DEFAULT_LIMITS } from "./tar.js";
 
 export interface PackageRange {
@@ -42,9 +43,11 @@ export class Comparer {
   constructor(
     private readonly registry: Registry,
     private readonly limits: TarLimits = DEFAULT_LIMITS,
+    /** Set to compare published files with the repository (F10). */
+    private readonly source?: SourceOptions,
   ) {}
 
-  async compare(range: PackageRange): Promise<PackageDiff> {
+  async compare(range: PackageRange, allowed?: ReadonlySet<Capability>): Promise<PackageDiff> {
     // When both versions are known, download them at the same time.
     const early = range.from ? this.load(range.name, range.from) : undefined;
     early?.catch(() => {}); // awaited below; this only stops an early failure from being reported as unhandled
@@ -55,12 +58,21 @@ export class Comparer {
     let removed = 0;
     for (const path of to.paths) if (!from?.paths.has(path)) added++;
     if (from) for (const path of from.paths) if (!to.paths.has(path)) removed++;
-    return diffVersions({
+    const diff = diffVersions({
       name: range.name,
       from: from ? { version: from.manifest.version, scan: from.scan, provenance: provenanceOf(from.manifest) } : null,
       to: { version: to.manifest.version, scan: to.scan, provenance: provenanceOf(to.manifest) },
       fileCounts: { added, removed },
+      ...(allowed ? { allowed } : {}),
     });
+    if (this.source) {
+      const check = await checkSource(to.manifest, to.paths, this.source);
+      // A file that wasn't in the source and is new in this version is the shape of a publish-time injection.
+      const newMissing = check.missing.filter((p) => !from?.paths.has(p));
+      diff.source = newMissing.length > 0 ? { ...check, newMissing } : check;
+      if (newMissing.length > 0 && (diff.risk === null || diff.risk === "info")) diff.risk = "review";
+    }
+    return diff;
   }
 
   private load(name: string, spec: string): Promise<Loaded> {

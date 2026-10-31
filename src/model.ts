@@ -55,6 +55,21 @@ export interface Change {
   newCapability: boolean;
   where: { file: string; line: number }[];
   sample?: string;
+  /** The policy (.whatchanged.yml) allows this capability for this package, so it's rated info. */
+  allowed?: boolean;
+}
+
+/** F10: the new version's published files compared with its repository at the commit it was published from. */
+export interface SourceCheck {
+  /** compared: files matched one by one; built: the package publishes build output; unavailable: no commit, not on GitHub, or GitHub unreachable. */
+  status: "compared" | "built" | "unavailable";
+  reason?: string;
+  /** owner/name@commit */
+  repo?: string;
+  /** Published code files that aren't in the repository. */
+  missing: string[];
+  /** The missing files that are also new in this version: the ones worth a look. */
+  newMissing?: string[];
 }
 
 export type Verdict = "no-new-capabilities" | "new-capabilities" | "incomplete";
@@ -71,6 +86,8 @@ export interface PackageDiff {
   provenance: { from: Provenance | null; to: Provenance };
   unscanned: Unscanned[];
   files: { from: number; to: number; added: number; removed: number };
+  /** Present with --source. */
+  source?: SourceCheck;
 }
 
 export interface Skipped {

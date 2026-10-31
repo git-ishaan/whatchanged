@@ -30,6 +30,10 @@ export function renderText(report: Report, opts: TextOptions): string {
       lines.push(`       ${sign} ${label.padEnd(labelWidth)} ${at.padEnd(whereWidth)}   ${what}${tail}`);
     }
     lines.push(`         ${"provenance".padEnd(labelWidth)} ${provenanceText(p)}`);
+    if (p.source) {
+      const risk = p.source.newMissing?.length ? `  ${paint(RISK_COLOR.review, "(review)")}` : "";
+      lines.push(`         ${"source".padEnd(labelWidth)} ${sourceText(p)}${risk}`);
+    }
     if (p.removed.length > 0) lines.push(paint("\x1b[2m", `       - ${p.removed.length} capabilit${p.removed.length === 1 ? "y" : "ies"} removed (details in --json)`));
   }
   for (const s of report.skipped) lines.push(`  ${opts.plain ? "skip" : "–"} ${s.name}: ${s.reason}`);
@@ -48,13 +52,14 @@ export function renderMarkdown(report: Report): string {
       out.push("| | Capability | What | Where | Risk |", "|---|---|---|---|---|");
       for (const c of rowsFor(p.added)) {
         const at = c.where[0];
-        const link = at ? `[\`${code(at.file)}:${at.line}\`](${fileUrl(p, at.file)})${c.where.length > 1 ? ` +${c.where.length - 1}` : ""}` : "";
+        const link = at ? `[\`${code(at.file)}:${at.line}\`](${fileUrl(p, at.file, at.line)})${c.where.length > 1 ? ` +${c.where.length - 1}` : ""}` : "";
         out.push(`| + | ${CAPABILITY_LABELS[c.capability]} | ${escape(describe(c))} | ${link} | ${c.risk} |`);
       }
       for (const u of p.unscanned) out.push(`| ? | not scanned | ${escape(u.reason)} | \`${code(u.file)}\` | review |`);
       out.push("");
     }
     out.push(`Provenance: ${provenanceText(p)}.`, "");
+    if (p.source) out.push(`Source: ${sourceText(p)}.`, "");
   }
   if (quiet.length > 0) {
     const rows = quiet.map((p) => `- ✅ **${escape(p.name)}** ${p.from ?? "(new)"} → ${p.to}: ${verdictText(p)}${p.added.length ? ` (${p.added.length} info)` : ""}; provenance ${provenanceText(p)}`);
@@ -90,6 +95,7 @@ function verdictText(p: PackageDiff): string {
 }
 
 function describe(c: Change): string {
+  if (c.allowed) return `${c.capability === "url" ? (c.sample ?? c.detail) : c.detail} (allowed by policy)`;
   if (c.capability === "url") return c.sample ?? c.detail;
   if (c.newCapability) return c.detail;
   if (c.capability === "install-script") return `${c.detail} (changed)`;
@@ -104,7 +110,7 @@ const COLLAPSE_OVER = 3;
  */
 function rowsFor(changes: readonly Change[]): Change[] {
   const minor = new Map<string, Change[]>();
-  for (const c of changes) if (c.risk === "info" && !c.newCapability) minor.set(c.capability, [...(minor.get(c.capability) ?? []), c]);
+  for (const c of changes) if (c.risk === "info" && !c.newCapability && !c.allowed) minor.set(c.capability, [...(minor.get(c.capability) ?? []), c]);
   const out: Change[] = [];
   const folded = new Set<string>();
   for (const c of changes) {
@@ -129,13 +135,24 @@ function where(c: Change): string {
   return `${at.file}:${at.line}${c.where.length > 1 ? ` +${c.where.length - 1}` : ""}`;
 }
 
+function sourceText(p: PackageDiff): string {
+  const s = p.source;
+  if (!s) return "";
+  if (s.status !== "compared") return `not compared (${s.reason})`;
+  if (s.missing.length === 0) return `every published code file is in ${s.repo}`;
+  const list = (files: string[]) => files.slice(0, 3).join(", ") + (files.length > 3 ? `, +${files.length - 3} more` : "");
+  if (s.newMissing?.length) return `${s.newMissing.length} new published file${s.newMissing.length === 1 ? "" : "s"} not in ${s.repo}: ${list(s.newMissing)}`;
+  return `${s.missing.length} published file${s.missing.length === 1 ? "" : "s"} not in ${s.repo} (also in the previous version): ${list(s.missing)}`;
+}
+
 function provenanceText(p: PackageDiff): string {
   const yes = (v: { attested: boolean }) => (v.attested ? "has provenance" : "no provenance");
   if (!p.provenance.from) return `${p.to} ${yes(p.provenance.to)}`;
   return `${p.from} ${yes(p.provenance.from)}, ${p.to} ${yes(p.provenance.to)}`;
 }
 
-const fileUrl = (p: PackageDiff, file: string) => `https://unpkg.com/${p.name}@${p.to}/${file.split("/").map(encodeURIComponent).join("/")}`;
+/** unpkg's file viewer anchors every line (#L12), so a finding opens at the exact line. */
+const fileUrl = (p: PackageDiff, file: string, line: number) => `https://app.unpkg.com/${p.name}@${p.to}/files/${file.split("/").map(encodeURIComponent).join("/")}#L${line}`;
 const escape = (s: string) => s.replace(/[|<>`*_[\]]/g, (ch) => `\\${ch}`);
 /** Inside a code span backslashes are literal, so only the characters that would end the span or the table cell change. */
 const code = (s: string) => s.replace(/`/g, "'").replace(/\|/g, "\\|");

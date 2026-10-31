@@ -7,4 +7,6 @@ export { Registry, DEFAULT_REGISTRY, defaultCacheDir, type Manifest, type Regist
 export { renderMarkdown, renderText, type TextOptions } from "./render.js";
 export { scanVersion } from "./scan/index.js";
 export { scanJs, type JsScan } from "./scan/js.js";
+export { parsePolicy, allowedFor, policyAt, type Policy } from "./policy.js";
+export { checkSource, githubRepo, type SourceOptions } from "./source.js";
 export { readTarball, DEFAULT_LIMITS, type TarLimits } from "./tar.js";
