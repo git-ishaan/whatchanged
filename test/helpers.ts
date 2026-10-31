@@ -49,6 +49,8 @@ export interface FakeVersion {
   provenance?: boolean;
   /** Serve a tarball that doesn't match the published integrity. */
   tamper?: boolean;
+  /** Extra manifest fields, such as gitHead and repository. */
+  manifest?: Record<string, unknown>;
 }
 
 export interface FakeRegistry {
@@ -99,6 +101,7 @@ export async function fakeRegistry(packages: Record<string, Record<string, FakeV
       manifests.set(`${name}@${version}`, {
         name,
         version,
+        ...v.manifest,
         dist: { tarball: `${base}${tarPath}`, integrity, ...(v.provenance ? { attestations: { url: `${base}/attestations`, provenance: { predicateType: "https://slsa.dev/provenance/v1" } } } : {}) },
       });
     }
