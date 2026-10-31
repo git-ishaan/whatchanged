@@ -103,8 +103,9 @@ describe("scanner details", () => {
   });
 
   it("walks very deep syntax trees without overflowing the stack", () => {
-    // Bundlers emit long `a + b + …` chains. 5,000 levels is about as deep as Babel itself can parse.
-    const deep = `module.exports = ${Array.from({ length: 5_000 }, (_, i) => `v${i}`).join(" + ")};\nrequire("https");`;
+    // Bundlers emit long `a + b + …` chains. Babel's own limit depends on the platform's stack
+    // (about 5,000 levels on macOS, less on Windows), so this stays well under it everywhere.
+    const deep = `module.exports = ${Array.from({ length: 2_000 }, (_, i) => `v${i}`).join(" + ")};\nrequire("https");`;
     assert.deepEqual(details(deep), ["network: https module"]);
   });
 
