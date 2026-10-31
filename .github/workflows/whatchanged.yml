@@ -1,0 +1,25 @@
+# The whatchanged GitHub Action, run on this repository's own pull requests.
+# Copy this file into your project to get a capability summary on every dependency update.
+name: whatchanged
+
+on:
+  pull_request:
+    paths:
+      - "**/package-lock.json"
+      - "**/npm-shrinkwrap.json"
+      - "**/pnpm-lock.yaml"
+      - "**/yarn.lock"
+      - "**/bun.lock"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  whatchanged:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: ./ # in your project: git-ishaan/whatchanged@main

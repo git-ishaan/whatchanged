@@ -1,0 +1,66 @@
+name: whatchanged
+description: Comment on dependency pull requests with what each update can now do (network, files, processes, env, install scripts), read from the published code.
+author: git-ishaan
+branding:
+  icon: package
+  color: orange
+
+inputs:
+  base:
+    description: Commit or branch to compare against. Default is the pull request's base commit.
+    default: ""
+  head:
+    description: Commit to compare. Default is the pull request's head commit.
+    default: ""
+  lockfile:
+    description: Only this lockfile (path from the repository root). Default is every lockfile the pull request changes.
+    default: ""
+  comment:
+    description: "Keep one comment on the pull request up to date. Needs `pull-requests: write`."
+    default: "true"
+  fail-on:
+    description: Fail the job when an update is at this risk or above (info, review, high, never).
+    default: high
+  registry:
+    description: npm registry URL. Default is registry.npmjs.org.
+    default: ""
+  github-token:
+    description: Token for the comment.
+    default: ${{ github.token }}
+
+outputs:
+  packages:
+    description: Number of package updates compared.
+    value: ${{ steps.compare.outputs.packages }}
+  flagged:
+    description: Number of updates at review or high risk.
+    value: ${{ steps.compare.outputs.flagged }}
+  risk:
+    description: Highest risk across all updates (none, info, review, high).
+    value: ${{ steps.compare.outputs.risk }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+
+    - name: Build whatchanged
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        npm ci --no-audit --no-fund --loglevel=error
+
+    - name: Compare dependency updates
+      id: compare
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/action/run.mjs"
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_HEAD: ${{ inputs.head }}
+        INPUT_LOCKFILE: ${{ inputs.lockfile }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_REGISTRY: ${{ inputs.registry }}
