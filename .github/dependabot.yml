@@ -1,0 +1,8 @@
+# Dependency updates for this repository; the whatchanged workflow reviews each one.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
