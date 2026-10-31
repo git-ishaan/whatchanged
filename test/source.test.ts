@@ -82,6 +82,11 @@ describe("--source (F10)", () => {
     assert.match((await check("limited@1.0.0..1.0.1")).source.reason, /rate limit.*GITHUB_TOKEN/);
   });
 
+  it("shows the source result for clean packages in Markdown too", async () => {
+    const r = await run(["x@1.0.0..1.0.1", "--source", "--markdown", "--registry", registry.url, "--no-cache"], { env: { GITHUB_API_URL: apiUrl } });
+    assert.match(r.stdout, /✅ \*\*x\*\* 1\.0\.0 → 1\.0\.1: no new capabilities; provenance .*; source every published code file is in o\/mono@cccc333/);
+  });
+
   it("validates against the schema", async () => {
     const { Ajv2020 } = await import("ajv/dist/2020.js");
     const { readFileSync } = await import("node:fs");

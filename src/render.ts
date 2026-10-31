@@ -62,7 +62,7 @@ export function renderMarkdown(report: Report): string {
     if (p.source) out.push(`Source: ${sourceText(p)}.`, "");
   }
   if (quiet.length > 0) {
-    const rows = quiet.map((p) => `- ✅ **${escape(p.name)}** ${p.from ?? "(new)"} → ${p.to}: ${verdictText(p)}${p.added.length ? ` (${p.added.length} info)` : ""}; provenance ${provenanceText(p)}`);
+    const rows = quiet.map((p) => `- ✅ **${escape(p.name)}** ${p.from ?? "(new)"} → ${p.to}: ${verdictText(p)}${p.added.length ? ` (${p.added.length} info)` : ""}; provenance ${provenanceText(p)}${p.source ? `; source ${sourceText(p)}` : ""}`);
     if (flagged.length > 0 && quiet.length > 3) out.push(`<details><summary>${quiet.length} with no new capabilities</summary>`, "", ...rows, "", "</details>");
     else out.push(...rows);
     out.push("");
