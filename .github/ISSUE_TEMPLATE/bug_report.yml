@@ -1,0 +1,24 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      placeholder: whatchanged --lockfile-diff main..HEAD
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Full terminal output (with --plain)
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: whatchanged version, Node version, OS
+      placeholder: whatchanged 0.1.0, Node 24.11, macOS 15

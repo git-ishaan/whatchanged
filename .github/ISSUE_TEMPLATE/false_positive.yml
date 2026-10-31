@@ -1,0 +1,28 @@
+name: Missed capability or false alarm
+description: whatchanged missed something an update can do, or flagged something it can't
+labels: [accuracy]
+body:
+  - type: input
+    id: range
+    attributes:
+      label: Package and versions
+      placeholder: some-package@1.2.3..1.2.4
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong
+      options:
+        - It missed a capability
+        - It flagged something that isn't there
+        - The risk level is wrong
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: The file and line, and what you expected. Don't paste private code.
+    validations:
+      required: true

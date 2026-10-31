@@ -1,0 +1,56 @@
+{
+  "name": "whatchanged",
+  "version": "0.1.0",
+  "description": "See what a dependency update can now do: new network access, file writes, processes, environment reads, dynamic code, obfuscation and install scripts, read from the published code of both versions.",
+  "keywords": [
+    "supply chain",
+    "security",
+    "dependencies",
+    "dependabot",
+    "renovate",
+    "npm",
+    "diff",
+    "github action"
+  ],
+  "license": "MIT",
+  "author": "git-ishaan",
+  "type": "module",
+  "bin": {
+    "whatchanged": "dist/src/bin.js"
+  },
+  "exports": {
+    ".": "./dist/src/index.js"
+  },
+  "types": "./dist/src/index.d.ts",
+  "files": [
+    "dist/src",
+    "schema"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/git-ishaan/whatchanged.git"
+  },
+  "homepage": "https://github.com/git-ishaan/whatchanged#readme",
+  "bugs": {
+    "url": "https://github.com/git-ishaan/whatchanged/issues"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test \"dist/test/*.test.js\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@babel/parser": "8.0.8",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@babel/types": "8.0.8",
+    "@types/node": "22.19.1",
+    "ajv": "8.20.0",
+    "typescript": "7.0.2"
+  }
+}
