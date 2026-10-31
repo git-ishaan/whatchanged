@@ -6,3 +6,7 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 1
+    ignore:
+      # Types stay on the oldest supported Node major (engines: >=22.18), so newer Node APIs don't typecheck.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
