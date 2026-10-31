@@ -39,6 +39,12 @@ whatchanged left-pad --quiet
 whatchanged zod@3.23.8..3.24.1 --json | node -e 'const r = JSON.parse(require("fs").readFileSync(0, "utf8")); if (r.packages[0].verdict !== "no-new-capabilities") process.exit(1)'
 whatchanged esbuild@0.24.0..0.24.2 --markdown > /dev/null
 
+# Compare published files with the source repository (uses GITHUB_TOKEN when CI sets it).
+whatchanged debug@4.3.7..4.4.0 --source --quiet
+# A policy that allows a capability: the axios update still lists it, but rated info.
+printf 'allow:\n  axios: [process, fs-write, env, url]\n' > "$work/policy.yml"
+expect_exit 0 whatchanged axios@0.27.2..1.0.0 --config "$work/policy.yml" --quiet
+
 # Lockfile mode, on a throwaway repository with a real npm lockfile change.
 repo="$work/repo"
 mkdir -p "$repo"

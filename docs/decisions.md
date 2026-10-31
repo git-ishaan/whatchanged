@@ -21,4 +21,13 @@ One line each: decision — reason — date.
 - A newly added package is compared against nothing, so all its capabilities are new — a new transitive dependency with an install script is exactly what reviewers miss — 2026-10-31
 - A package that couldn't be compared (registry error, bad tarball) counts as "review" for the exit code — it wasn't checked, so it can't pass silently — 2026-10-31
 - The Action defaults to `fail-on: high` and the CLI to `--fail-on review` — locally you want to see anything worth a look; in CI, blocking merges should be reserved for high risk — 2026-10-31
-- Phase 3 (F10 source comparison, F11 policy and labels, F12 PyPI/crates) not built — the PRD's roadmap marks them "Later"; owner approval needed — 2026-10-31
+- Link findings to `app.unpkg.com/<pkg>@<version>/files/<path>#L<line>` — it's the one package viewer that anchors lines; npmjs.com's code tab has no line links — 2026-10-31
+- Policy (`.whatchanged.yml`) allows capabilities per package; allowed changes stay listed, marked `allowed`, rated info — hiding them would make the report lie about what changed — 2026-10-31
+- In lockfile mode the policy is read from the base ref with `git show`, never the working tree — otherwise a pull request could add a policy that allows everything and approve itself — 2026-10-31
+- Unknown policy keys and capability names are errors (exit 2) — a typo like `netwrok` would otherwise silently allow nothing and look like a broken tool — 2026-10-31
+- Label `deps:no-new-capabilities` only when every update is clean and nothing was skipped; removed otherwise — the label means "safe to merge on capabilities", so a skipped package must not earn it — 2026-10-31
+- F10 compares the new version's published code files with the GitHub tree at `gitHead` (one API call, file names only), honoring `repository.directory` — downloading whole repositories would be slow and heavy for monorepos — 2026-10-31
+- F10 counts only when at least half of the published code files are in the source; otherwise the package "publishes build output" and isn't flagged — a dist/ package would flag every file, which is noise, not signal — 2026-10-31
+- F10 rates review only files that are both missing from the source and new in this version — a file that was always build output isn't news; a new unsourced file is the publish-time injection shape — 2026-10-31
+- `--source` is opt-in on the CLI (it calls GitHub, 60 unauthenticated requests an hour) and on by default in the Action (the workflow token lifts the limit) — 2026-10-31
+- F12 (PyPI, crates.io) not built — it needs Python and Rust parsers (new dependencies or a different scanner), effectively a second project; owner approval needed — 2026-10-31

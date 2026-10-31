@@ -28,3 +28,6 @@ jobs:
       - name: Run the documented examples (real npm registry)
         shell: bash
         run: bash scripts/examples.sh
+        env:
+          # Read-only, for the --source example (GitHub's API limits unauthenticated calls).
+          GITHUB_TOKEN: ${{ github.token }}

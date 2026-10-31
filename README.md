@@ -32,7 +32,8 @@ npm install -g github:git-ishaan/whatchanged   # Node 22.18+; `npx whatchanged` 
 - **Obfuscation signals:** base64 and hex blobs, escape-heavy strings, packed `eval`, `String.fromCharCode` blobs, obfuscator-style names, and a minified file appearing in a package that had none.
 - **New hosts:** URLs the code contains that the old version didn't.
 - **Provenance:** whether each version has an npm provenance attestation, and whether the update lost it.
-- **Every package in a lockfile change**, on the pull request, in one comment that stays up to date.
+- **Published files that aren't in the source** (`--source`): code added at publish time, compared with the GitHub repository at the commit the version was published from.
+- **Every package in a lockfile change**, on the pull request, in one comment that stays up to date, with a `deps:no-new-capabilities` label when nothing is new.
 
 Each item gets a risk level (`info`, `review` or `high`) and each package a verdict: **no new capabilities**, **new capabilities** or **incomplete** (a file couldn't be parsed, so nothing is promised).
 
@@ -40,7 +41,7 @@ Each item gets a risk level (`info`, `review` or `high`) and each package a verd
 
 - **Package code is never run or installed.** Tarballs are read in memory and parsed; install scripts are reported, never executed. The test suite checks this with a package whose import and install script have side effects.
 - Every tarball is checked against the registry's published sha512 hash before it's read.
-- The only network requests go to the npm registry (or the one you name with `--registry`). No telemetry. The Action also talks to your repository's GitHub API to post its comment.
+- The only network requests go to the npm registry (or the one you name with `--registry`), plus GitHub's API with `--source` (it reads public repository file lists, with `GITHUB_TOKEN` if set). No telemetry. The Action also talks to your repository's GitHub API to post its comment and label.
 - Tarballs are cached by hash in `~/.cache/whatchanged` (`WHATCHANGED_CACHE` to move it, `--no-cache` to skip it).
 
 ## Supported inputs
@@ -75,11 +76,22 @@ jobs:
       - uses: git-ishaan/whatchanged@main
 ```
 
-It works on Dependabot and Renovate pull requests, or any pull request that changes a lockfile. Inputs: `fail-on` (default `high`), `lockfile`, `comment`, `registry`, `base`, `head`. Outputs: `packages`, `flagged`, `risk`.
+It works on any pull request that changes a lockfile, including Dependabot and Renovate ones. Each finding links to the exact line in the published file. Inputs: `fail-on` (default `high`), `label` (default `deps:no-new-capabilities`), `source` (default `true`), `lockfile`, `comment`, `registry`, `base`, `head`. Outputs: `packages`, `flagged`, `risk`.
 
 ## Configuration
 
-Flags only, no config file: `--fail-on info|review|high|never` (default `review`), `--json`, `--markdown`, `--plain`, `--quiet`, `--no-color`, `--registry <url>`, `--no-cache`. Every flag is in the [usage guide](docs/guide.md).
+Expected capabilities go in `.whatchanged.yml`. Changes to an allowed capability are still listed, marked "allowed by policy", but they're rated info and don't flip the verdict:
+
+```yaml
+allow:
+  undici: [network]
+  esbuild: [install-script, network, process, fs-write]
+  "@img/*": [native]
+```
+
+In lockfile mode (and so in the Action) the policy is read as committed on the base branch, so a pull request can't loosen its own check.
+
+Flags: `--fail-on info|review|high|never` (default `review`), `--source`, `--config <path>`, `--json`, `--markdown`, `--plain`, `--quiet`, `--no-color`, `--registry <url>`, `--no-cache`. Every flag is in the [usage guide](docs/guide.md).
 
 ## How it works
 

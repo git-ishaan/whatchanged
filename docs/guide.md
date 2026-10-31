@@ -49,6 +49,8 @@ Versions can be dist-tags: `whatchanged react@18.3.1..next`.
 | `--plain` | No emoji or arrows (screen readers, logs) | `whatchanged zod --plain` |
 | `--quiet` | Only the summary line | `whatchanged zod --quiet` |
 | `--no-color` | No color; `NO_COLOR` is respected too | |
+| `--source` | Also compare the new version's published files with its GitHub repository at `gitHead` (uses `GITHUB_TOKEN` if set; 60 requests an hour without) | `whatchanged debug@4.3.7..4.4.0 --source` |
+| `--config <path>` | Policy file. Default: `.whatchanged.yml` in the current folder; with `--lockfile-diff`, as committed at the base ref | `--config ci/whatchanged.yml` |
 | `--registry <url>` | Another npm-compatible registry; `npm_config_registry` is used when set | `--registry https://registry.npmmirror.com` |
 | `--no-cache` | Don't read or write the tarball cache | |
 | `-h`, `--help` / `-v`, `--version` | Help and version | |
@@ -69,6 +71,21 @@ Versions can be dist-tags: `whatchanged react@18.3.1..next`.
 - **(already had …)** marks a new use of a capability the package already had, such as a new environment variable. These are `info`.
 - **new capabilities** means at least one item is `review` or `high`. **no new capabilities** can still list `info` items. **incomplete** means a file couldn't be parsed; it's listed as `? not scanned`.
 - **provenance** is shown for both versions. Losing provenance is rated `high`.
+- **source** (with `--source`) says whether every published code file is in the repository at the commit the version was published from. A file that's both new in this version and missing from the source is rated `review`: code added at publish time. Packages that publish build output (most files missing) are reported as not comparable rather than flagged.
+- **(allowed by policy)** marks a change to a capability your `.whatchanged.yml` allows for that package. It's rated `info`.
+
+### Policy file
+
+```yaml
+# .whatchanged.yml
+allow:
+  undici: [network]                                   # exact name
+  "@img/*": [native]                                  # every package in a scope
+  "*": [url]                                          # every package
+  esbuild: [install-script, network, process, fs-write]
+```
+
+Capabilities: `network`, `fs-write`, `process`, `env`, `dynamic-code`, `native`, `install-script`, `obfuscation`, `url`. Unknown keys or capabilities are an error (exit 2), so a typo can't silently allow nothing. With `--lockfile-diff` the policy is read from the base ref, so a pull request that adds or edits `.whatchanged.yml` can't loosen its own check; the change applies after it's merged.
 
 | Capability | Found from | Risk when new |
 |---|---|---|
@@ -98,10 +115,14 @@ Versions can be dist-tags: `whatchanged react@18.3.1..next`.
 | `fail-on` | `high` | Fail the job at this risk or above (`info`, `review`, `high`, `never`) |
 | `lockfile` | every changed lockfile | Only this one |
 | `comment` | `true` | Keep one pull request comment up to date (needs `pull-requests: write`) |
+| `label` | `deps:no-new-capabilities` | Added when every update has no new capabilities, removed when one does. Empty to turn it off |
+| `source` | `true` | Compare published files with each package's GitHub repository (uses the workflow token) |
 | `registry` | registry.npmjs.org | Another registry |
 | `base`, `head` | the pull request's commits | Other refs |
 
-Outputs: `packages` (updates compared), `flagged` (at review or high), `risk` (`none`, `info`, `review`, `high`). The report also goes to the job summary. The comment is posted once and edited on every re-run; nothing is posted until a lockfile change has something to report.
+Outputs: `packages` (updates compared), `flagged` (at review or high), `risk` (`none`, `info`, `review`, `high`). The report also goes to the job summary. The comment is posted once and edited on every re-run; nothing is posted until a lockfile change has something to report. Each finding links to its line in the published file on unpkg.
+
+**Dependabot and Renovate:** the workflow above works on their pull requests because it only uses `pull_request` and the workflow token; set `permissions: pull-requests: write` explicitly, since Dependabot runs get a read-only token otherwise.
 
 **Other CI systems:**
 
@@ -119,6 +140,9 @@ npx whatchanged --lockfile-diff "origin/main..HEAD" --fail-on high --markdown > 
 | `--lockfile-diff needs a git repository` | Run it inside the repository, or compare packages by name |
 | `The tarball for … doesn't match its published sha512 hash` | Something changed the download in transit (a proxy or mirror). Nothing was scanned; try again or use another `--registry` |
 | `The registry answered 401/403 … Private packages aren't supported yet` | Private packages need a token, which whatchanged doesn't use yet |
+| `"netwrok" in allow.undici (.whatchanged.yml) isn't a capability` | Fix the name; the message lists the valid ones |
+| `source  not compared (GitHub API rate limit reached; set GITHUB_TOKEN to raise it)` | Set `GITHUB_TOKEN` (any token works for public repositories) |
+| `source  not compared (… published code files are build output …)` | The package publishes compiled files, so they can't be matched to the source one by one. Nothing is wrong |
 | `GitHub API POST … failed: 403` | Add `permissions: pull-requests: write`. Pull requests from forks get a read-only token |
 | `? not scanned … could not be parsed as JavaScript` | The file has syntax the parser can't recover from, or it's nested too deeply. The verdict says "incomplete": read that file yourself |
 
@@ -131,5 +155,7 @@ npx whatchanged --lockfile-diff "origin/main..HEAD" --fail-on high --markdown > 
 **Does it run anything from the package?** No. Not the code, not the install scripts. Tarballs are never extracted to disk.
 
 **Why does a brand-new dependency show everything as new?** There's no earlier version to compare with, so every capability it has is new to your project.
+
+**My policy change didn't apply on the pull request that adds it. Why?** In lockfile mode the policy is read from the base branch, so a pull request can't approve its own new capabilities. It applies once merged.
 
 **What about PyPI and crates.io?** Planned, not built yet.
