@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/git-ishaan/whatchanged/blob/main/schema/report.schema.json",
+  "title": "whatchanged report",
+  "description": "Output of whatchanged --json: what each dependency update can do that the previous version couldn't.",
+  "type": "object",
+  "required": ["version", "packages", "skipped"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "string", "description": "whatchanged version that wrote the report" },
+    "packages": { "type": "array", "items": { "$ref": "#/$defs/package" } },
+    "skipped": {
+      "type": "array",
+      "description": "Packages that couldn't be compared, with the reason",
+      "items": {
+        "type": "object",
+        "required": ["name", "reason"],
+        "additionalProperties": false,
+        "properties": { "name": { "type": "string" }, "reason": { "type": "string" } }
+      }
+    }
+  },
+  "$defs": {
+    "risk": { "enum": ["info", "review", "high"] },
+    "capability": { "enum": ["network", "fs-write", "process", "env", "dynamic-code", "native", "install-script", "obfuscation", "url"] },
+    "provenance": {
+      "type": "object",
+      "required": ["attested"],
+      "additionalProperties": false,
+      "properties": { "attested": { "type": "boolean", "description": "The registry lists an npm provenance attestation" } }
+    },
+    "change": {
+      "type": "object",
+      "required": ["capability", "detail", "risk", "newCapability", "where"],
+      "additionalProperties": false,
+      "properties": {
+        "capability": { "$ref": "#/$defs/capability" },
+        "detail": { "type": "string", "description": "What exactly, e.g. \"https module\" or \"process.env (all keys)\"" },
+        "risk": { "$ref": "#/$defs/risk" },
+        "newCapability": { "type": "boolean", "description": "The other version had no fact of this capability at all" },
+        "where": {
+          "type": "array",
+          "description": "Up to 10 places, as paths inside the package",
+          "items": {
+            "type": "object",
+            "required": ["file", "line"],
+            "additionalProperties": false,
+            "properties": { "file": { "type": "string" }, "line": { "type": "integer", "minimum": 1 } }
+          }
+        },
+        "sample": { "type": "string", "description": "For URLs: an example URL on the host named in detail" }
+      }
+    },
+    "package": {
+      "type": "object",
+      "required": ["name", "from", "to", "verdict", "risk", "added", "removed", "provenance", "unscanned", "files"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "from": { "type": ["string", "null"], "description": "null for a package that wasn't installed before" },
+        "to": { "type": "string" },
+        "verdict": { "enum": ["no-new-capabilities", "new-capabilities", "incomplete"] },
+        "risk": { "oneOf": [{ "$ref": "#/$defs/risk" }, { "type": "null" }], "description": "Highest risk in this update, or null for nothing at all" },
+        "added": { "type": "array", "items": { "$ref": "#/$defs/change" } },
+        "removed": { "type": "array", "items": { "$ref": "#/$defs/change" } },
+        "provenance": {
+          "type": "object",
+          "required": ["from", "to"],
+          "additionalProperties": false,
+          "properties": {
+            "from": { "oneOf": [{ "$ref": "#/$defs/provenance" }, { "type": "null" }] },
+            "to": { "$ref": "#/$defs/provenance" }
+          }
+        },
+        "unscanned": {
+          "type": "array",
+          "description": "Files in the new version that couldn't be parsed",
+          "items": {
+            "type": "object",
+            "required": ["file", "reason"],
+            "additionalProperties": false,
+            "properties": { "file": { "type": "string" }, "reason": { "type": "string" } }
+          }
+        },
+        "files": {
+          "type": "object",
+          "required": ["from", "to", "added", "removed"],
+          "additionalProperties": false,
+          "properties": {
+            "from": { "type": "integer", "minimum": 0 },
+            "to": { "type": "integer", "minimum": 0 },
+            "added": { "type": "integer", "minimum": 0 },
+            "removed": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    }
+  }
+}

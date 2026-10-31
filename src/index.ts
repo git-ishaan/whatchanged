@@ -1,0 +1,10 @@
+export { Comparer, parseRange, type PackageRange } from "./compare.js";
+export { diffVersions, type DiffInput } from "./diff.js";
+export { lockfileChanges, changedRanges, type LockfileChanges } from "./lockfile/diff.js";
+export { parseLockfile, lockfileKind, type Installed } from "./lockfile/parse.js";
+export * from "./model.js";
+export { Registry, DEFAULT_REGISTRY, defaultCacheDir, type Manifest, type RegistryOptions } from "./registry.js";
+export { renderMarkdown, renderText, type TextOptions } from "./render.js";
+export { scanVersion } from "./scan/index.js";
+export { scanJs, type JsScan } from "./scan/js.js";
+export { readTarball, DEFAULT_LIMITS, type TarLimits } from "./tar.js";

@@ -1,0 +1,160 @@
+import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { Comparer, type PackageRange, parseRange } from "./compare.js";
+import { lockfileChanges } from "./lockfile/diff.js";
+import { LockfileError } from "./lockfile/parse.js";
+import { type PackageDiff, type Report, type Risk, RISK_ORDER, type Skipped } from "./model.js";
+import { DEFAULT_REGISTRY, defaultCacheDir, Registry, RegistryError } from "./registry.js";
+import { renderMarkdown, renderText, summary } from "./render.js";
+import { TarError } from "./tar.js";
+
+export const VERSION: string = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
+
+const HELP = `whatchanged: what a dependency update can now do that it couldn't before
+
+Usage
+  whatchanged <name>@<old>..<new>     compare two published versions
+  whatchanged <name>@<version>        compare a version with the one before it
+  whatchanged <name>                  compare latest with the version before it
+  whatchanged --lockfile-diff <base>..<head>
+                                      compare every package a lockfile change updates
+
+Options
+  --lockfile-diff <base>..<head>  git refs; leave head empty (main..) for the working tree
+  --lockfile <path>               with --lockfile-diff: only this lockfile
+  --fail-on <level>               exit 1 at this risk or above: info, review (default), high, never
+  --json                          machine-readable report (schema/report.schema.json)
+  --markdown                      report as Markdown, as posted on pull requests
+  --plain                         no emoji or arrows
+  --quiet                         print only the summary line
+  --no-color                      no colors (NO_COLOR is respected too)
+  --registry <url>                npm registry (default ${DEFAULT_REGISTRY})
+  --no-cache                      don't read or write the tarball cache
+  -h, --help                      show this help
+  -v, --version                   show the version
+
+Exit codes: 0 nothing at --fail-on level, 1 something at or above it, 2 usage or runtime error.
+Package code is never run or installed: tarballs are read in memory and parsed.`;
+
+export interface CliIo {
+  stdout: (s: string) => void;
+  stderr: (s: string) => void;
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  isTTY: boolean;
+  fetch?: typeof fetch;
+}
+
+const FAIL_LEVELS = ["info", "review", "high", "never"] as const;
+type FailOn = (typeof FAIL_LEVELS)[number];
+const CONCURRENCY = 6;
+
+export async function main(argv: string[], io: CliIo): Promise<number> {
+  let args;
+  try {
+    args = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        "lockfile-diff": { type: "string" },
+        lockfile: { type: "string" },
+        "fail-on": { type: "string", default: "review" },
+        json: { type: "boolean", default: false },
+        markdown: { type: "boolean", default: false },
+        plain: { type: "boolean", default: false },
+        quiet: { type: "boolean", default: false },
+        "no-color": { type: "boolean", default: false },
+        registry: { type: "string" },
+        "no-cache": { type: "boolean", default: false },
+        help: { type: "boolean", short: "h", default: false },
+        version: { type: "boolean", short: "v", default: false },
+      },
+    });
+  } catch (err) {
+    io.stderr(`${(err as Error).message}\nRun whatchanged --help for usage.`);
+    return 2;
+  }
+  const v = args.values;
+  if (v.help) return io.stdout(HELP), 0;
+  if (v.version) return io.stdout(VERSION), 0;
+  const failOn = v["fail-on"] as FailOn;
+  if (!FAIL_LEVELS.includes(failOn)) return usage(io, `--fail-on must be one of ${FAIL_LEVELS.join(", ")}.`);
+  if (v.json && v.markdown) return usage(io, "Use either --json or --markdown, not both.");
+  if (v.lockfile && !v["lockfile-diff"]) return usage(io, "--lockfile only works with --lockfile-diff.");
+  if (!v["lockfile-diff"] && args.positionals.length === 0) return usage(io, "Name a package to compare, for example: whatchanged zod@3.23.8..3.24.1");
+  if (v["lockfile-diff"] && args.positionals.length > 0) return usage(io, "Use either package names or --lockfile-diff, not both.");
+
+  const registryUrl = v.registry ?? io.env.npm_config_registry ?? DEFAULT_REGISTRY;
+  const registry = new Registry({ registry: registryUrl, cacheDir: v["no-cache"] ? null : defaultCacheDir(), ...(io.fetch ? { fetch: io.fetch } : {}) });
+  const comparer = new Comparer(registry);
+  const progress = io.isTTY && !v.json && !v.markdown && !v.quiet ? (s: string) => io.stderr(s) : () => {};
+
+  let ranges: PackageRange[];
+  const skipped: Skipped[] = [];
+  try {
+    if (v["lockfile-diff"]) {
+      const changes = lockfileChanges(io.cwd, v["lockfile-diff"], v.lockfile);
+      ranges = changes.ranges;
+      skipped.push(...changes.skipped);
+      if (changes.lockfiles.length === 0) progress(`No lockfile changed between ${v["lockfile-diff"]}.`);
+      else progress(`${changes.lockfiles.join(", ")}: ${ranges.length} package version${ranges.length === 1 ? "" : "s"} changed.`);
+    } else {
+      ranges = args.positionals.map(parseRange);
+    }
+  } catch (err) {
+    return fail(io, err);
+  }
+
+  const packages: PackageDiff[] = [];
+  const queue = [...ranges.entries()];
+  const results: (PackageDiff | undefined)[] = [];
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const [i, range] = next;
+      progress(`Comparing ${range.name} ${range.from ?? ""}${range.from === null ? "(new)" : ""}..${range.to}`);
+      try {
+        results[i] = await comparer.compare(range);
+      } catch (err) {
+        if (!(err instanceof RegistryError || err instanceof TarError)) throw err;
+        skipped.push({ name: `${range.name}@${range.to}`, reason: err.message });
+      }
+    }
+  };
+  try {
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ranges.length) }, worker));
+  } catch (err) {
+    return fail(io, err);
+  }
+  for (const r of results) if (r) packages.push(r);
+
+  // A single package that couldn't be compared is an error, not an empty report.
+  if (!v["lockfile-diff"] && packages.length === 0 && skipped.length > 0) {
+    io.stderr(skipped.map((s) => s.reason).join("\n"));
+    return 2;
+  }
+
+  const report: Report = { version: VERSION, packages, skipped };
+  const color = io.isTTY && !v["no-color"] && !("NO_COLOR" in io.env) && !v.plain;
+  if (v.json) io.stdout(JSON.stringify(report, null, 2));
+  else if (v.markdown) io.stdout(renderMarkdown(report));
+  else if (v.quiet) io.stdout(summary(report));
+  else io.stdout(renderText(report, { color, plain: v.plain }));
+
+  if (failOn === "never") return 0;
+  // A skipped package wasn't checked, so it counts as needing review.
+  const risks: Risk[] = [...packages.flatMap((p) => (p.risk ? [p.risk] : [])), ...skipped.map((): Risk => "review")];
+  return risks.some((r) => RISK_ORDER[r] >= RISK_ORDER[failOn]) ? 1 : 0;
+}
+
+function usage(io: CliIo, message: string): number {
+  io.stderr(`${message}\nRun whatchanged --help for usage.`);
+  return 2;
+}
+
+function fail(io: CliIo, err: unknown): number {
+  if (err instanceof RegistryError || err instanceof LockfileError || err instanceof TarError) {
+    io.stderr(err.message);
+    return 2;
+  }
+  throw err;
+}
