@@ -18,6 +18,12 @@ inputs:
   comment:
     description: "Keep one comment on the pull request up to date. Needs `pull-requests: write`."
     default: "true"
+  label:
+    description: Label added when every update has no new capabilities (removed otherwise). Empty to turn it off.
+    default: deps:no-new-capabilities
+  source:
+    description: Compare published files with each package's GitHub repository at the commit it was published from.
+    default: "true"
   fail-on:
     description: Fail the job when an update is at this risk or above (info, review, high, never).
     default: high
@@ -63,4 +69,6 @@ runs:
         INPUT_LOCKFILE: ${{ inputs.lockfile }}
         INPUT_COMMENT: ${{ inputs.comment }}
         INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_LABEL: ${{ inputs.label }}
+        INPUT_SOURCE: ${{ inputs.source }}
         INPUT_REGISTRY: ${{ inputs.registry }}

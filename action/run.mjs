@@ -20,6 +20,8 @@ ensureCommits([base, head]);
 const args = ["--lockfile-diff", `${base}..${head}`, "--json", "--fail-on", "never"];
 if (input("LOCKFILE")) args.push("--lockfile", input("LOCKFILE"));
 if (input("REGISTRY")) args.push("--registry", input("REGISTRY"));
+// The workflow token lifts GitHub's 60-requests-an-hour limit for reading public repository trees.
+if (input("SOURCE") === "true") args.push("--source");
 let report;
 try {
   report = JSON.parse(execFileSync(process.execPath, [BIN, ...args], { cwd: workspace, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 256 * 1024 * 1024 }));
@@ -36,9 +38,11 @@ const markdown = renderMarkdown(report);
 console.log(markdown);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${markdown}\n`);
 
-if (pr && input("COMMENT") !== "false") {
+if (pr) {
   const [owner, repo] = process.env.GITHUB_REPOSITORY.split("/");
-  await upsertComment(github(owner, repo), pr.number, report, markdown);
+  const api = github(owner, repo);
+  if (input("COMMENT") !== "false") await upsertComment(api, pr.number, report, markdown);
+  if (input("LABEL")) await syncLabel(api, pr.number, input("LABEL"), report);
 }
 
 const failOn = input("FAIL_ON") || "high";
@@ -62,6 +66,18 @@ async function upsertComment(api, number, report, markdown) {
   }
 }
 
+/** The label goes on when every update has no new capabilities, and comes off when a later push changes that. */
+async function syncLabel(api, number, label, report) {
+  const clean = report.packages.length > 0 && report.skipped.length === 0 && report.packages.every((p) => p.verdict === "no-new-capabilities");
+  if (clean) {
+    await api(`/issues/${number}/labels`, { method: "POST", body: { labels: [label] } });
+    console.log(`whatchanged: labeled ${label}.`);
+  } else {
+    // 404 means the label wasn't on the pull request.
+    await api(`/issues/${number}/labels/${encodeURIComponent(label)}`, { method: "DELETE", allow404: true });
+  }
+}
+
 /** actions/checkout fetches one commit by default; fetch the two being compared if they're missing. */
 function ensureCommits(refs) {
   const missing = refs.filter((ref) => {
@@ -82,7 +98,7 @@ function ensureCommits(refs) {
 
 function github(owner, repo) {
   const root = `${process.env.GITHUB_API_URL ?? "https://api.github.com"}/repos/${owner}/${repo}`;
-  return async (path, { method = "GET", body } = {}) => {
+  return async (path, { method = "GET", body, allow404 = false } = {}) => {
     const res = await fetch(root + path, {
       method,
       headers: {
@@ -93,6 +109,7 @@ function github(owner, repo) {
       },
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (allow404 && res.status === 404) return undefined;
     if (!res.ok) {
       const hint = res.status === 403 ? " Add `permissions: pull-requests: write` to the workflow (pull requests from forks get a read-only token)." : "";
       fail(`GitHub API ${method} ${path} failed: ${res.status} ${await res.text()}${hint}`);

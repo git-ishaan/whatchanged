@@ -20,6 +20,7 @@ interface Comment {
 /** Just enough of the GitHub REST API: list, create and edit issue comments. */
 async function fakeGitHub() {
   const comments: Comment[] = [];
+  const labels = new Set<string>();
   const calls: string[] = [];
   const server: Server = createServer((req, res) => {
     let raw = "";
@@ -36,6 +37,17 @@ async function fakeGitHub() {
         comments.push(c);
         return json(201, c);
       }
+      if (req.method === "POST" && /\/issues\/7\/labels$/.test(req.url ?? "")) {
+        for (const l of JSON.parse(raw).labels) labels.add(l);
+        return json(200, [...labels].map((name) => ({ name })));
+      }
+      const unlabel = /\/issues\/7\/labels\/([^/]+)$/.exec(req.url ?? "");
+      if (req.method === "DELETE" && unlabel) {
+        const name = decodeURIComponent(unlabel[1] as string);
+        if (!labels.has(name)) return json(404, { message: "Label does not exist" });
+        labels.delete(name);
+        return json(200, []);
+      }
       const edit = /\/issues\/comments\/(\d+)$/.exec(req.url ?? "");
       if (req.method === "PATCH" && edit) {
         const c = comments.find((x) => x.id === Number(edit[1]));
@@ -48,15 +60,36 @@ async function fakeGitHub() {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { url, comments, calls, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+  return { url, comments, labels, calls, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }
 
 describe("GitHub Action (A8)", () => {
   let registry: FakeRegistry;
   let gh: Awaited<ReturnType<typeof fakeGitHub>>;
-  let repo: string;
-  let base: string;
-  let head: string;
+  interface Repo {
+    repo: string;
+    base: string;
+    head: string;
+  }
+  let main: Repo;
+  const repos: string[] = [];
+  /** A repository whose base commit has the "before" lockfile (and optionally a policy) and whose head has the "after" one. */
+  function makeRepo(basePolicy?: string): Repo {
+    const repo = mkdtempSync(join(tmpdir(), "whatchanged-action-"));
+    repos.push(repo);
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "ci@example.com");
+    git("config", "user.name", "ci");
+    copyFileSync(join(FIXTURES, "before.package-lock.json"), join(repo, "package-lock.json"));
+    if (basePolicy) writeFileSync(join(repo, ".whatchanged.yml"), basePolicy);
+    git("add", "-A");
+    git("commit", "-qm", "before");
+    const base = git("rev-parse", "HEAD");
+    copyFileSync(join(FIXTURES, "after.package-lock.json"), join(repo, "package-lock.json"));
+    git("commit", "-qam", "bump");
+    return { repo, base, head: git("rev-parse", "HEAD") };
+  }
   before(async () => {
     const pkg = (code: string) => ({ files: { "index.js": code } });
     registry = await fakeRegistry({
@@ -66,27 +99,16 @@ describe("GitHub Action (A8)", () => {
       "left-pad": { "1.3.0": pkg('require("child_process");') },
     });
     gh = await fakeGitHub();
-    repo = mkdtempSync(join(tmpdir(), "whatchanged-action-"));
-    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
-    git("init", "-q", "-b", "main");
-    git("config", "user.email", "ci@example.com");
-    git("config", "user.name", "ci");
-    copyFileSync(join(FIXTURES, "before.package-lock.json"), join(repo, "package-lock.json"));
-    git("add", "-A");
-    git("commit", "-qm", "before");
-    base = git("rev-parse", "HEAD");
-    copyFileSync(join(FIXTURES, "after.package-lock.json"), join(repo, "package-lock.json"));
-    git("commit", "-qam", "bump");
-    head = git("rev-parse", "HEAD");
+    main = makeRepo();
   });
   after(async () => {
     await registry.close();
     await gh.close();
-    rmSync(repo, { recursive: true, force: true });
-    rmSync(join(repo, "..", "whatchanged-action-cache"), { recursive: true, force: true });
+    for (const r of repos) rmSync(r, { recursive: true, force: true });
+    rmSync(join(main.repo, "..", "whatchanged-action-cache"), { recursive: true, force: true });
   });
 
-  function runAction(extra: Record<string, string> = {}): Promise<{ code: number; stdout: string; stderr: string; outputs: string }> {
+  function runAction(extra: Record<string, string> = {}, { repo, base, head }: Repo = main): Promise<{ code: number; stdout: string; stderr: string; outputs: string }> {
     const event = join(repo, "..", `event-${Date.now()}.json`);
     const outputs = join(repo, "..", `outputs-${Date.now()}.txt`);
     writeFileSync(event, JSON.stringify({ pull_request: { number: 7, base: { sha: base }, head: { sha: head } } }));
@@ -132,6 +154,19 @@ describe("GitHub Action (A8)", () => {
     assert.equal(gh.comments.length, 1, "re-runs must not add comments");
     assert.equal(gh.calls.filter((c) => c.startsWith("POST")).length, 1);
     assert.equal(gh.calls.filter((c) => c.startsWith("PATCH")).length, 2);
+  });
+
+  it("adds the label when every update is clean, and removes it when one isn't", async () => {
+    const label = { INPUT_LABEL: "deps:no-new-capabilities", INPUT_COMMENT: "false" };
+    // The base branch's policy expects left-pad to spawn processes, so every update is clean.
+    const clean = await runAction(label, makeRepo("allow:\n  left-pad: [process]\n"));
+    assert.equal(clean.code, 0, clean.stderr);
+    assert.deepEqual([...gh.labels], ["deps:no-new-capabilities"]);
+    const flagged = await runAction(label);
+    assert.equal(flagged.code, 0, flagged.stderr);
+    assert.deepEqual([...gh.labels], []);
+    // Removing a label that isn't there is fine.
+    assert.equal((await runAction(label)).code, 0);
   });
 
   it("fails the job at the fail-on level", async () => {
