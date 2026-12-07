@@ -23,7 +23,7 @@ whatchanged: 1 dependency update
 <sub>Real output. axios 1.0.0 accidentally published its build scripts and test config; whatchanged shows exactly that.</sub>
 
 ```bash
-npm install -g github:git-ishaan/whatchanged   # Node 22.18+; `npx whatchanged` once it's on npm
+npm install -g whatchanged     # Node 22.18+; or run it once with: npx whatchanged
 ```
 
 ## What it shows you

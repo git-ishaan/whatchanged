@@ -3,7 +3,7 @@
 ## 1. Install and requirements
 
 - Node.js 22.18 or newer, and git for `--lockfile-diff`.
-- `npm install -g github:git-ishaan/whatchanged` (until the first npm release; then `npx whatchanged`).
+- `npm install -g whatchanged`, or run it once with `npx whatchanged`.
 - Network access to the npm registry. Nothing else: no account, no token, no config file.
 
 ## 2. Quick start
