@@ -5,6 +5,7 @@ export { parseLockfile, lockfileKind, type Installed } from "./lockfile/parse.js
 export * from "./model.js";
 export { Registry, DEFAULT_REGISTRY, defaultCacheDir, type Manifest, type RegistryOptions } from "./registry.js";
 export { renderMarkdown, renderText, type TextOptions } from "./render.js";
+export { toSarif, type Location } from "./sarif.js";
 export { freshSignal, publishedAt, publisherSignals } from "./signals.js";
 export { scanVersion } from "./scan/index.js";
 export { scanJs, type JsScan } from "./scan/js.js";

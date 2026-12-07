@@ -6,6 +6,7 @@ import { LockfileError } from "./lockfile/parse.js";
 import { type PackageDiff, type Report, type Risk, RISK_ORDER, type Skipped } from "./model.js";
 import { DEFAULT_REGISTRY, defaultCacheDir, Registry, RegistryError } from "./registry.js";
 import { renderMarkdown, renderText, summary } from "./render.js";
+import { type Location, toSarif } from "./sarif.js";
 import { allowedFor, localPolicy, type Policy, PolicyError, policyAt, readPolicyFile } from "./policy.js";
 import { TarError } from "./tar.js";
 
@@ -26,6 +27,7 @@ Options
   --fail-on <level>               exit 1 at this risk or above: info, review (default), high, never
   --json                          machine-readable report (schema/report.schema.json)
   --markdown                      report as Markdown, as posted on pull requests
+  --sarif                         SARIF 2.1.0 for code scanning (review and high items only)
   --plain                         no emoji or arrows
   --quiet                         print only the summary line
   --no-color                      no colors (NO_COLOR is respected too)
@@ -68,6 +70,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         "fail-on": { type: "string", default: "review" },
         json: { type: "boolean", default: false },
         markdown: { type: "boolean", default: false },
+        sarif: { type: "boolean", default: false },
         "fresh-hours": { type: "string", default: String(DEFAULT_FRESH_HOURS) },
         plain: { type: "boolean", default: false },
         quiet: { type: "boolean", default: false },
@@ -89,7 +92,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
   if (v.version) return io.stdout(VERSION), 0;
   const failOn = v["fail-on"] as FailOn;
   if (!FAIL_LEVELS.includes(failOn)) return usage(io, `--fail-on must be one of ${FAIL_LEVELS.join(", ")}.`);
-  if (v.json && v.markdown) return usage(io, "Use either --json or --markdown, not both.");
+  if ([v.json, v.markdown, v.sarif].filter(Boolean).length > 1) return usage(io, "Use only one of --json, --markdown and --sarif.");
   const freshHours = Number(v["fresh-hours"]);
   if (!/^\d+(?:\.\d+)?$/.test(v["fresh-hours"] as string) || !Number.isFinite(freshHours)) return usage(io, "--fresh-hours takes a number of hours, for example 72 (0 turns it off).");
   if (v.lockfile && !v["lockfile-diff"]) return usage(io, "--lockfile only works with --lockfile-diff.");
@@ -99,7 +102,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
   const registryUrl = v.registry ?? io.env.npm_config_registry ?? DEFAULT_REGISTRY;
   const registry = new Registry({ registry: registryUrl, cacheDir: v["no-cache"] ? null : defaultCacheDir(), ...(io.fetch ? { fetch: io.fetch } : {}) });
   const comparer = new Comparer(registry, undefined, v.source ? { api: io.env.GITHUB_API_URL ?? "https://api.github.com", ...(io.env.GITHUB_TOKEN ? { token: io.env.GITHUB_TOKEN } : {}), ...(io.fetch ? { fetch: io.fetch } : {}) } : undefined, freshHours);
-  const progress = io.isTTY && !v.json && !v.markdown && !v.quiet ? (s: string) => io.stderr(s) : () => {};
+  const progress = io.isTTY && !v.json && !v.markdown && !v.sarif && !v.quiet ? (s: string) => io.stderr(s) : () => {};
 
   let ranges: PackageRange[];
   let policy: Policy | undefined;
@@ -152,7 +155,9 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
 
   const report: Report = { version: VERSION, packages, skipped };
   const color = io.isTTY && !v["no-color"] && !("NO_COLOR" in io.env) && !v.plain;
+  const locations = new Map<string, Location>(ranges.flatMap((r) => (r.lockfile ? [[`${r.name}@${r.to}`, r.lockfile] as const] : [])));
   if (v.json) io.stdout(JSON.stringify(report, null, 2));
+  else if (v.sarif) io.stdout(JSON.stringify(toSarif(report, (name, to) => locations.get(`${name}@${to}`)), null, 2));
   else if (v.markdown) io.stdout(renderMarkdown(report));
   else if (v.quiet) io.stdout(summary(report));
   else io.stdout(renderText(report, { color, plain: v.plain }));

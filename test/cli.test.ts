@@ -124,6 +124,23 @@ describe("output and exit codes", () => {
     assert.match(r.stdout, /✅ \*\*@scope\/quiet\*\* 1\.0\.0 → 1\.1\.0: no new capabilities/);
   });
 
+  it("--sarif writes SARIF 2.1.0 with review and high items only (SF5)", async () => {
+    const r = await cli("left-pad-utils@2.0.0..2.0.1", "handover@1.0.0..1.0.1", "--sarif");
+    assert.equal(r.code, 1);
+    const sarif = JSON.parse(r.stdout);
+    assert.equal(sarif.version, "2.1.0");
+    const { driver } = sarif.runs[0].tool;
+    assert.equal(driver.name, "whatchanged");
+    const results = sarif.runs[0].results as { ruleId: string; ruleIndex: number; level: string; message: { text: string }; locations: { physicalLocation: { artifactLocation: { uri: string }; region?: { startLine: number } } }[] }[];
+    for (const res of results) assert.equal(driver.rules[res.ruleIndex].id, res.ruleId);
+    assert.deepEqual(results.map((x) => `${x.ruleId} ${x.level}`).sort(), ["env error", "fresh-release warning", "network error", "provenance-lost error", "publisher warning"]);
+    const network = results.find((x) => x.ruleId === "network");
+    assert.match(network?.message.text ?? "", /^left-pad-utils 2\.0\.0 → 2\.0\.1: new network: https module at lib\/index\.js:1 \(https:\/\/app\.unpkg\.com\/left-pad-utils@2\.0\.1\/files\/lib\/index\.js#L1\)\.$/);
+    assert.deepEqual(network?.locations[0]?.physicalLocation, { artifactLocation: { uri: "https://app.unpkg.com/left-pad-utils@2.0.1/files/lib/index.js" }, region: { startLine: 1 } });
+    assert.ok(!results.some((x) => x.ruleId === "url"), "info items stay out of SARIF");
+    assert.equal((await run(["--sarif", "--json", "x"])).code, 2);
+  });
+
   it("flags a new publisher, a fresh release and a new bin (SF1–SF3)", async () => {
     const r = await cli("handover@1.0.0..1.0.1", "--plain");
     assert.equal(r.code, 1, r.stderr);

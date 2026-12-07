@@ -183,7 +183,7 @@ function provenanceText(p: PackageDiff): string {
 }
 
 /** unpkg's file viewer anchors every line (#L12), so a finding opens at the exact line. */
-const fileUrl = (p: PackageDiff, file: string, line: number) => `https://app.unpkg.com/${p.name}@${p.to}/files/${file.split("/").map(encodeURIComponent).join("/")}#L${line}`;
+export const fileUrl = (p: PackageDiff, file: string, line: number) => `https://app.unpkg.com/${p.name}@${p.to}/files/${file.split("/").map(encodeURIComponent).join("/")}#L${line}`;
 const escape = (s: string) => s.replace(/[|<>`*_[\]]/g, (ch) => `\\${ch}`);
 /** Inside a code span backslashes are literal, so only the characters that would end the span or the table cell change. */
 const code = (s: string) => s.replace(/`/g, "'").replace(/\|/g, "\\|");

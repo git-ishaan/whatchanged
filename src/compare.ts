@@ -11,6 +11,8 @@ export interface PackageRange {
   /** Older version, or undefined for "the version before `to`". null means a newly added package. */
   from: string | null | undefined;
   to: string;
+  /** In lockfile mode: the lockfile and the line that records the new version, for SARIF locations. */
+  lockfile?: { file: string; line?: number };
 }
 
 /**

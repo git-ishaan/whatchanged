@@ -124,6 +124,20 @@ describe("--lockfile-diff in a git repository (A7)", () => {
       assert.match(r.stdout, /\[ok\] debug 4\.3\.4 -> 4\.3\.5 +no new capabilities/);
       assert.match(r.stdout, /4 packages compared, 3 with no new capabilities, 1 to review\./);
       assert.equal(r.code, 1);
+
+      // SF5: each update knows the lockfile line that records it, and SARIF results land there.
+      const lockPath = join(f.dir === "pnpm" ? "packages/app" : "", f.file);
+      const lines = readFileSync(join(repo, lockPath), "utf8").split("\n");
+      for (const range of changes.ranges) {
+        assert.equal(range.lockfile?.file, lockPath);
+        assert.ok(lines[(range.lockfile?.line ?? 0) - 1]?.includes(range.to), `${f.dir} ${range.name}@${range.to}: line ${range.lockfile?.line}`);
+      }
+      const sarif = JSON.parse((await run(["--lockfile-diff", "main..update", "--registry", registry.url, "--no-cache", "--sarif"], { cwd: repo })).stdout);
+      const leftPad = changes.ranges.find((x) => x.name === "left-pad");
+      assert.deepEqual(
+        sarif.runs[0].results.map((x: { ruleId: string; locations: unknown[] }) => [x.ruleId, x.locations[0]]),
+        [["network", { physicalLocation: { artifactLocation: { uri: lockPath.replace(/\\/g, "/"), uriBaseId: "%SRCROOT%" }, region: { startLine: leftPad?.lockfile?.line } } }]],
+      );
     });
   }
 

@@ -36,7 +36,10 @@ export function lockfileChanges(cwd: string, refs: string, only?: string): Lockf
     const after = head ? readAt(root, head, path) : readWorkingTree(root, path);
     if (after === undefined) continue; // lockfile deleted
     const ranges = changedRanges(before === undefined ? new Map() : parseLockfile(kind, before, path), parseLockfile(kind, after, path));
-    for (const r of ranges) byKey.set(`${r.name}@${r.from}..${r.to}`, r);
+    for (const r of ranges) {
+      const line = lockfileLine(after, r.name, r.to);
+      byKey.set(`${r.name}@${r.from}..${r.to}`, { ...r, lockfile: line === undefined ? { file: path } : { file: path, line } });
+    }
   }
   const ranges = [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name) || compareVersions(a.to, b.to));
   return { lockfiles: changed, ranges, skipped };
@@ -54,6 +57,25 @@ export function changedRanges(before: Installed, after: Installed): PackageRange
     }
   }
   return out;
+}
+
+/**
+ * The line that records name@version: the first line holding the version within three lines of one naming the package.
+ * Covers every supported format ("node_modules/x": {...  "version": "1.2.3", x@1.2.3:, x@^1: + version "1.2.3").
+ * ponytail: a text search, not a position from the parsers; good enough to put a SARIF alert on the changed line.
+ */
+export function lockfileLine(text: string, name: string, version: string): number | undefined {
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  const named = new RegExp(`(?:^|["'/\\s])${esc(name)}(?:["'@:]|$)`);
+  const versioned = new RegExp(`(?:^|[^\\w.+-])${esc(version)}(?:[^\\w.+-]|$)`);
+  const lines = text.split("\n");
+  let nameAt = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i] as string;
+    if (named.test(l)) nameAt = i;
+    if (i - nameAt <= 3 && versioned.test(l)) return i + 1;
+  }
+  return undefined;
 }
 
 function splitRefs(refs: string): [string, string] {
