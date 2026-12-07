@@ -49,7 +49,7 @@ Versions can be dist-tags: `whatchanged react@18.3.1..next`.
 | `--json` | The report as JSON, matching [schema/report.schema.json](../schema/report.schema.json) | `whatchanged zod --json \| jq '.packages[0].verdict'` |
 | `--markdown` | The report as Markdown, as the Action posts it | `whatchanged --lockfile-diff main..HEAD --markdown > report.md` |
 | `--sarif` | SARIF 2.1.0 for GitHub code scanning and other dashboards. Only `review` and `high` items become results. In lockfile mode each result points at the lockfile line of the update | `whatchanged --lockfile-diff main..HEAD --sarif > whatchanged.sarif` |
-| `--fresh-hours <n>` | Flag a version published less than `n` hours ago (`review`). Default 72, the window in which npm lets authors unpublish; `0` turns it off | `whatchanged zod --fresh-hours 24` |
+| `--fresh-hours <n>` | Flag a version published less than `n` hours ago (`review`). Default 24: most malicious releases are reported and pulled within hours. `0` turns it off | `whatchanged zod --fresh-hours 24` |
 | `--plain` | No emoji or arrows (screen readers, logs) | `whatchanged zod --plain` |
 | `--quiet` | Only the summary line | `whatchanged zod --quiet` |
 | `--no-color` | No color; `NO_COLOR` is respected too | |
@@ -78,7 +78,7 @@ Versions can be dist-tags: `whatchanged react@18.3.1..next`.
 - **source** (with `--source`) says whether every published code file is in the repository at the commit the version was published from. A file that's both new in this version and missing from the source is rated `review`: code added at publish time. Packages that publish build output (most files missing) are reported as not comparable rather than flagged.
 - **pulled in by** (lockfile mode) names the chain of packages that brings in a transitive update, starting at your direct dependency: `express > body-parser`. Direct dependencies show none. Every supported lockfile works; Yarn 1 also reads the `package.json` next to the lockfile, since its lockfile doesn't say which dependencies are direct.
 - **publisher** (npm only) names the account that published the new version when it differs from the old one, says when that account wasn't a maintainer of the old version or when publishing moved off trusted publishing, and notes provenance. **maintainers** lists maintainers added or removed. Both are `info`: projects hand releases to new maintainers all the time, so they never flag an update on their own. The risky cases are rated elsewhere: leaving trusted publishing loses provenance (`high`), and a takeover that ships code shows up as new capabilities.
-- **released** says the new version is younger than `--fresh-hours` (default 72 hours): `review`, a reason to wait a few days rather than evidence of anything. The time comes from the version's manifest on registry.npmjs.org; other registries are asked for the full package metadata, and an unknown time isn't flagged.
+- **released** says the new version is younger than `--fresh-hours` (default 24 hours): `review`, a reason to wait a day rather than evidence of anything. The time comes from the version's manifest on registry.npmjs.org; other registries are asked for the full package metadata, and an unknown time isn't flagged.
 - **entry points** lists changes to what runs when the package is imported, executed or installed: `main`, `bin.<command>`, `exports["<path>"].<condition>` and the file an install script runs (`postinstall` … `changed` when the command is the same but the file's code changed). These are `info`; the capabilities in those files are rated as usual.
 - A package with **no new capabilities** can still be marked ⚠️ when a release-age, provenance or source item is `review` or `high`; the verdict line says which.
 - **(allowed by policy)** marks a change to a capability your `.whatchanged.yml` allows for that package. It's rated `info`.
@@ -100,7 +100,7 @@ Capabilities: `network`, `fs-write`, `process`, `env`, `dynamic-code`, `native`,
 |---|---|---|
 | install script | `preinstall`, `install`, `postinstall`, or a `binding.gyp` (npm runs `node-gyp rebuild`) | high; a changed command is also high |
 | process | `child_process`, `cluster`, `worker_threads` with `eval: true`, `process.kill` | high |
-| obfuscation | base64/hex blobs, escape-heavy strings, packed `eval`, `String.fromCharCode` blobs, `_0x…` names, a new minified file | high |
+| obfuscation | base64/hex blobs, escape-heavy strings, packed `eval`, `String.fromCharCode` blobs, `_0x…` names, a new minified file | high; a new minified file that isn't an entry point (a browser bundle in `dist/`) is review |
 | network | `http`, `https`, `http2`, `net`, `tls`, `dgram`, `dns`, `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, common clients (undici, axios, node-fetch, got, ws, …) | review; high together with a whole-environment read |
 | file write | `fs` write, remove, rename, chmod and copy calls, write streams, `open` for writing, fs-extra | review |
 | dynamic code | `eval`, `new Function`, `vm`, `require()`/`import()` of a computed name | review |
@@ -127,7 +127,7 @@ Capabilities: `network`, `fs-write`, `process`, `env`, `dynamic-code`, `native`,
 | `label` | `deps:no-new-capabilities` | Added when every update has no new capabilities, removed when one does. Empty to turn it off |
 | `source` | `true` | Compare published files with each package's GitHub repository (uses the workflow token) |
 | `registry` | registry.npmjs.org | Another registry |
-| `fresh-hours` | `72` | Flag versions published less than this many hours ago (`review`); `0` turns it off |
+| `fresh-hours` | `24` | Flag versions published less than this many hours ago (`review`); `0` turns it off |
 | `base`, `head` | the pull request's commits | Other refs |
 
 Outputs: `packages` (updates compared), `flagged` (at review or high), `risk` (`none`, `info`, `review`, `high`). The report also goes to the job summary. The comment is posted once and edited on every re-run; nothing is posted until a lockfile change has something to report. Each finding links to its line in the published file on unpkg.

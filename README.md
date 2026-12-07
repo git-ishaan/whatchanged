@@ -35,7 +35,7 @@ npm install -g whatchanged     # Node 22.18+; or run it once with: npx whatchang
 - **Published files that aren't in the source** (`--source`): code added at publish time, compared with the GitHub repository at the commit the version was published from.
 - **Who published it:** the npm account behind the new version, noted when it wasn't a maintainer of the old one or when publishing moved off trusted publishing, plus maintainers added or removed.
 - **Why it's in your tree:** for a transitive update, the chain that pulls it in (`express > body-parser`).
-- **Fresh releases:** versions published less than 72 hours ago (`--fresh-hours`), the window in which most malicious releases get pulled.
+- **Fresh releases:** versions published less than 24 hours ago (`--fresh-hours`), the window in which most malicious releases get reported and pulled.
 - **Entry-point changes:** `main`, `bin`, `exports` and the file an install script runs, including a postinstall file whose code changed under the same command.
 - **SARIF output** (`--sarif`) for GitHub code scanning, with each alert on the lockfile line of the update.
 - **Every package in a lockfile change**, on the pull request, in one comment that stays up to date, with a `deps:no-new-capabilities` label when nothing is new.
@@ -81,7 +81,7 @@ jobs:
       - uses: git-ishaan/whatchanged@main
 ```
 
-It works on any pull request that changes a lockfile, including Dependabot and Renovate ones. Each finding links to the exact line in the published file. Inputs: `fail-on` (default `high`), `label` (default `deps:no-new-capabilities`), `source` (default `true`), `fresh-hours` (default `72`), `lockfile`, `comment`, `registry`, `base`, `head`. Outputs: `packages`, `flagged`, `risk`.
+It works on any pull request that changes a lockfile, including Dependabot and Renovate ones. Each finding links to the exact line in the published file. Inputs: `fail-on` (default `high`), `label` (default `deps:no-new-capabilities`), `source` (default `true`), `fresh-hours` (default `24`), `lockfile`, `comment`, `registry`, `base`, `head`. Outputs: `packages`, `flagged`, `risk`.
 
 ## Configuration
 
