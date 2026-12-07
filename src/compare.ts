@@ -2,6 +2,7 @@ import { diffVersions } from "./diff.js";
 import type { Capability, PackageDiff, VersionScan } from "./model.js";
 import { compareVersions, provenanceOf, type Manifest, type Registry, RegistryError } from "./registry.js";
 import { scanVersion } from "./scan/index.js";
+import { freshSignal, publishedAt, publisherOf, publisherSignals } from "./signals.js";
 import { checkSource, type SourceOptions } from "./source.js";
 import { readTarball, type TarLimits, DEFAULT_LIMITS } from "./tar.js";
 
@@ -45,6 +46,8 @@ export class Comparer {
     private readonly limits: TarLimits = DEFAULT_LIMITS,
     /** Set to compare published files with the repository (F10). */
     private readonly source?: SourceOptions,
+    /** SF2: flag versions published less than this many hours ago; 0 turns it off. */
+    private readonly freshHours = 0,
   ) {}
 
   async compare(range: PackageRange, allowed?: ReadonlySet<Capability>): Promise<PackageDiff> {
@@ -58,13 +61,25 @@ export class Comparer {
     let removed = 0;
     for (const path of to.paths) if (!from?.paths.has(path)) added++;
     if (from) for (const path of from.paths) if (!to.paths.has(path)) removed++;
+    const signals = from ? publisherSignals(from.manifest, to.manifest) : [];
+    let published = publishedAt(to.manifest);
+    if (published === undefined && this.freshHours > 0) published = await this.registry.publishTime(range.name, to.manifest.version).catch((err) => {
+        if (err instanceof RegistryError) return undefined; // best effort: an unknown age isn't flagged
+        throw err;
+      });
+    const fresh = published === undefined ? undefined : freshSignal(published, this.freshHours, Date.now());
+    if (fresh) signals.push(fresh);
     const diff = diffVersions({
       name: range.name,
       from: from ? { version: from.manifest.version, scan: from.scan, provenance: provenanceOf(from.manifest) } : null,
       to: { version: to.manifest.version, scan: to.scan, provenance: provenanceOf(to.manifest) },
       fileCounts: { added, removed },
       ...(allowed ? { allowed } : {}),
+      signals,
     });
+    const publisher = { from: from ? publisherOf(from.manifest) : null, to: publisherOf(to.manifest) };
+    if (publisher.from || publisher.to) diff.publisher = publisher;
+    if (published !== undefined) diff.published = new Date(published).toISOString();
     if (this.source) {
       const check = await checkSource(to.manifest, to.paths, this.source);
       // A file that wasn't in the source and is new in this version is the shape of a publish-time injection.

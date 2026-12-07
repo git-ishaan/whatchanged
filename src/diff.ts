@@ -1,4 +1,4 @@
-import type { Capability, Change, Fact, PackageDiff, Provenance, Risk, Unscanned, VersionScan } from "./model.js";
+import type { Capability, Change, EntryChange, Fact, PackageDiff, Provenance, Risk, Signal, Unscanned, VersionScan } from "./model.js";
 import { maxRisk } from "./model.js";
 
 /** Risk of a capability the package didn't have at all before. */
@@ -23,6 +23,8 @@ export interface DiffInput {
   fileCounts: { added: number; removed: number };
   /** Capabilities the policy allows for this package. */
   allowed?: ReadonlySet<Capability>;
+  /** Publisher, maintainer and release-age signals (SF1, SF2); their risk counts toward the package's. */
+  signals?: Signal[];
 }
 
 /** What the new version can do that the old one couldn't (and the reverse), with a risk level for each. */
@@ -72,6 +74,8 @@ export function diffVersions(input: DiffInput): PackageDiff {
   const risks: Risk[] = added.map((c) => c.risk);
   if (lostProvenance) risks.push("high");
   if (newlyUnscanned.length > 0) risks.push("review");
+  const signals = input.signals ?? [];
+  risks.push(...signals.map((s) => s.risk));
 
   // The verdict counts what needs a look (review or high). Info items, such as a new docs URL, are listed but don't flip it.
   const gained = added.some((c) => c.risk !== "info");
@@ -86,7 +90,24 @@ export function diffVersions(input: DiffInput): PackageDiff {
     provenance: { from: input.from?.provenance ?? null, to: input.to.provenance },
     unscanned: input.to.scan.unscanned,
     files: { from: input.from?.scan.files ?? 0, to: input.to.scan.files, ...input.fileCounts },
+    signals,
+    entryPoints: input.from ? entryChanges(input.from.scan.entries, input.to.scan.entries) : [],
   };
+}
+
+/** SF3: entry points added, removed or pointed at another file, and install scripts whose file changed. Rated info. */
+export function entryChanges(before: VersionScan["entries"], after: VersionScan["entries"]): EntryChange[] {
+  const out: EntryChange[] = [];
+  for (const entry of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const a = before[entry];
+    const b = after[entry];
+    const from = a ? a.target : null;
+    const to = b ? b.target : null;
+    if (a && b && from === to) {
+      if (a.hash !== b.hash) out.push({ entry, from, to, contentChanged: true });
+    } else out.push({ entry, from, to });
+  }
+  return out.sort((x, y) => x.entry.localeCompare(y.entry));
 }
 
 function riskOf(fact: Fact, isNewCapability: boolean): Risk {

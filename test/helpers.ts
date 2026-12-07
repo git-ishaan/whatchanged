@@ -51,6 +51,8 @@ export interface FakeVersion {
   tamper?: boolean;
   /** Extra manifest fields, such as gitHead and repository. */
   manifest?: Record<string, unknown>;
+  /** Publish time in the packument's time map (ISO 8601). Default: 2026-01-01 plus one day per version. */
+  published?: string;
 }
 
 export interface FakeRegistry {
@@ -83,7 +85,7 @@ export async function fakeRegistry(packages: Record<string, Record<string, FakeV
     if (!name || !versions) return send(404, { error: "not found" });
     const ordered = Object.keys(versions);
     if (spec === undefined) {
-      const time = Object.fromEntries(ordered.map((v, i) => [v, new Date(Date.UTC(2026, 0, 1 + i)).toISOString()]));
+      const time = Object.fromEntries(ordered.map((v, i) => [v, versions[v]?.published ?? new Date(Date.UTC(2026, 0, 1 + i)).toISOString()]));
       return send(200, { name, "dist-tags": { latest: ordered.at(-1) }, versions: Object.fromEntries(ordered.map((v) => [v, manifests.get(`${name}@${v}`)])), time });
     }
     const version = spec === "latest" ? ordered.at(-1) : spec;

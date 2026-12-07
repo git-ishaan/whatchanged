@@ -33,6 +33,7 @@ Options
   --no-cache                      don't read or write the tarball cache
   --source                        also compare published files with the GitHub repository at the
                                   commit each version was published from (uses GITHUB_TOKEN if set)
+  --fresh-hours <n>               flag versions published less than n hours ago (default 72; 0 turns it off)
   --config <path>                 policy file (default .whatchanged.yml; in lockfile mode, as committed at <base>)
   -h, --help                      show this help
   -v, --version                   show the version
@@ -52,6 +53,8 @@ export interface CliIo {
 const FAIL_LEVELS = ["info", "review", "high", "never"] as const;
 type FailOn = (typeof FAIL_LEVELS)[number];
 const CONCURRENCY = 6;
+/** npm lets authors unpublish within 72 hours, and most malicious releases are found and pulled within days. */
+const DEFAULT_FRESH_HOURS = 72;
 
 export async function main(argv: string[], io: CliIo): Promise<number> {
   let args;
@@ -65,6 +68,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
         "fail-on": { type: "string", default: "review" },
         json: { type: "boolean", default: false },
         markdown: { type: "boolean", default: false },
+        "fresh-hours": { type: "string", default: String(DEFAULT_FRESH_HOURS) },
         plain: { type: "boolean", default: false },
         quiet: { type: "boolean", default: false },
         "no-color": { type: "boolean", default: false },
@@ -86,13 +90,15 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
   const failOn = v["fail-on"] as FailOn;
   if (!FAIL_LEVELS.includes(failOn)) return usage(io, `--fail-on must be one of ${FAIL_LEVELS.join(", ")}.`);
   if (v.json && v.markdown) return usage(io, "Use either --json or --markdown, not both.");
+  const freshHours = Number(v["fresh-hours"]);
+  if (!/^\d+(?:\.\d+)?$/.test(v["fresh-hours"] as string) || !Number.isFinite(freshHours)) return usage(io, "--fresh-hours takes a number of hours, for example 72 (0 turns it off).");
   if (v.lockfile && !v["lockfile-diff"]) return usage(io, "--lockfile only works with --lockfile-diff.");
   if (!v["lockfile-diff"] && args.positionals.length === 0) return usage(io, "Name a package to compare, for example: whatchanged zod@3.23.8..3.24.1");
   if (v["lockfile-diff"] && args.positionals.length > 0) return usage(io, "Use either package names or --lockfile-diff, not both.");
 
   const registryUrl = v.registry ?? io.env.npm_config_registry ?? DEFAULT_REGISTRY;
   const registry = new Registry({ registry: registryUrl, cacheDir: v["no-cache"] ? null : defaultCacheDir(), ...(io.fetch ? { fetch: io.fetch } : {}) });
-  const comparer = new Comparer(registry, undefined, v.source ? { api: io.env.GITHUB_API_URL ?? "https://api.github.com", ...(io.env.GITHUB_TOKEN ? { token: io.env.GITHUB_TOKEN } : {}), ...(io.fetch ? { fetch: io.fetch } : {}) } : undefined);
+  const comparer = new Comparer(registry, undefined, v.source ? { api: io.env.GITHUB_API_URL ?? "https://api.github.com", ...(io.env.GITHUB_TOKEN ? { token: io.env.GITHUB_TOKEN } : {}), ...(io.fetch ? { fetch: io.fetch } : {}) } : undefined, freshHours);
   const progress = io.isTTY && !v.json && !v.markdown && !v.quiet ? (s: string) => io.stderr(s) : () => {};
 
   let ranges: PackageRange[];

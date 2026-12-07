@@ -54,7 +54,7 @@
     },
     "package": {
       "type": "object",
-      "required": ["name", "from", "to", "verdict", "risk", "added", "removed", "provenance", "unscanned", "files"],
+      "required": ["name", "from", "to", "verdict", "risk", "added", "removed", "provenance", "unscanned", "files", "signals", "entryPoints"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
@@ -94,6 +94,43 @@
             "repo": { "type": "string", "description": "owner/name@commit" },
             "missing": { "type": "array", "items": { "type": "string" }, "description": "Published code files not in the repository" },
             "newMissing": { "type": "array", "items": { "type": "string" }, "description": "Missing files that are also new in this version" }
+          }
+        },
+        "publisher": {
+          "type": "object",
+          "description": "npm accounts that published each version (\"GitHub Actions\" for trusted publishing)",
+          "required": ["from", "to"],
+          "additionalProperties": false,
+          "properties": { "from": { "type": ["string", "null"] }, "to": { "type": ["string", "null"] } }
+        },
+        "published": { "type": "string", "description": "When the new version was published (ISO 8601)" },
+        "signals": {
+          "type": "array",
+          "description": "Publisher, maintainer and release-age signals; their risk counts toward the package's",
+          "items": {
+            "type": "object",
+            "required": ["kind", "risk", "message"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "enum": ["publisher", "maintainers", "fresh-release"] },
+              "risk": { "$ref": "#/$defs/risk" },
+              "message": { "type": "string" }
+            }
+          }
+        },
+        "entryPoints": {
+          "type": "array",
+          "description": "Entry points (main, bin, exports, install scripts) added, removed or retargeted, and install scripts whose file changed",
+          "items": {
+            "type": "object",
+            "required": ["entry", "from", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "entry": { "type": "string", "description": "e.g. main, bin.cli, exports[\".\"].import, postinstall" },
+              "from": { "type": ["string", "null"] },
+              "to": { "type": ["string", "null"] },
+              "contentChanged": { "type": "boolean", "description": "Same install script and file, new contents" }
+            }
           }
         },
         "files": {

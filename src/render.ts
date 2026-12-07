@@ -1,4 +1,4 @@
-import { CAPABILITY_LABELS, type Change, type PackageDiff, type Report, type Risk } from "./model.js";
+import { CAPABILITY_LABELS, type Change, type EntryChange, type PackageDiff, type Report, type Risk, type Signal } from "./model.js";
 
 export interface TextOptions {
   color: boolean;
@@ -34,6 +34,8 @@ export function renderText(report: Report, opts: TextOptions): string {
       const risk = p.source.newMissing?.length ? `  ${paint(RISK_COLOR.review, "(review)")}` : "";
       lines.push(`         ${"source".padEnd(labelWidth)} ${sourceText(p)}${risk}`);
     }
+    for (const sig of p.signals) lines.push(`         ${SIGNAL_LABELS[sig.kind].padEnd(labelWidth)} ${sig.message}${sig.risk === "info" ? "" : `  ${paint(RISK_COLOR[sig.risk], `(${sig.risk})`)}`}`);
+    if (p.entryPoints.length > 0) lines.push(`         ${"entry points".padEnd(labelWidth)} ${entryText(p.entryPoints, arrow)}`);
     if (p.removed.length > 0) lines.push(paint("\x1b[2m", `       - ${p.removed.length} capabilit${p.removed.length === 1 ? "y" : "ies"} removed (details in --json)`));
   }
   for (const s of report.skipped) lines.push(`  ${opts.plain ? "skip" : "–"} ${s.name}: ${s.reason}`);
@@ -44,7 +46,7 @@ export function renderText(report: Report, opts: TextOptions): string {
 export function renderMarkdown(report: Report): string {
   const n = report.packages.length;
   const out: string[] = [`### whatchanged: ${n} dependency update${n === 1 ? "" : "s"}`, "", summary(report), ""];
-  const flagged = report.packages.filter((p) => p.verdict !== "no-new-capabilities" || p.risk === "high");
+  const flagged = report.packages.filter(needsAttention);
   const quiet = report.packages.filter((p) => !flagged.includes(p));
   for (const p of flagged) {
     out.push(`${marker(p, false)} **${escape(p.name)}** ${p.from ?? "(new)"} → ${p.to}: ${verdictText(p)}`, "");
@@ -60,9 +62,14 @@ export function renderMarkdown(report: Report): string {
     }
     out.push(`Provenance: ${provenanceText(p)}.`, "");
     if (p.source) out.push(`Source: ${sourceText(p)}.`, "");
+    for (const sig of p.signals) out.push(`${SIGNAL_LABELS[sig.kind][0]?.toUpperCase()}${SIGNAL_LABELS[sig.kind].slice(1)}: ${escape(sig.message)}${sig.risk === "info" ? "" : ` (${sig.risk})`}.`, "");
+    if (p.entryPoints.length > 0) out.push(`Entry points: ${escape(entryText(p.entryPoints, "→"))}.`, "");
   }
   if (quiet.length > 0) {
-    const rows = quiet.map((p) => `- ✅ **${escape(p.name)}** ${p.from ?? "(new)"} → ${p.to}: ${verdictText(p)}${p.added.length ? ` (${p.added.length} info)` : ""}; provenance ${provenanceText(p)}${p.source ? `; source ${sourceText(p)}` : ""}`);
+    const rows = quiet.map((p) => {
+      const extra = [...p.signals.map((sig) => escape(sig.message)), ...(p.entryPoints.length ? [`entry points ${escape(entryText(p.entryPoints, "→"))}`] : [])];
+      return `- ✅ **${escape(p.name)}** ${p.from ?? "(new)"} → ${p.to}: ${verdictText(p)}${p.added.length ? ` (${p.added.length} info)` : ""}; provenance ${provenanceText(p)}${p.source ? `; source ${sourceText(p)}` : ""}${extra.map((e) => `; ${e}`).join("")}`;
+    });
     if (flagged.length > 0 && quiet.length > 3) out.push(`<details><summary>${quiet.length} with no new capabilities</summary>`, "", ...rows, "", "</details>");
     else out.push(...rows);
     out.push("");
@@ -82,8 +89,10 @@ export function summary(report: Report): string {
   return `${parts.join(", ")}.`;
 }
 
+const needsAttention = (p: PackageDiff) => p.verdict !== "no-new-capabilities" || p.risk === "review" || p.risk === "high";
+
 function marker(p: PackageDiff, plain: boolean): string {
-  const attention = p.verdict !== "no-new-capabilities" || p.risk === "high";
+  const attention = needsAttention(p);
   if (plain) return attention ? (p.verdict === "incomplete" ? "[?]" : "[!]") : "[ok]";
   return attention ? (p.verdict === "incomplete" ? "❔" : "⚠️") : "✅";
 }
@@ -91,7 +100,29 @@ function marker(p: PackageDiff, plain: boolean): string {
 function verdictText(p: PackageDiff): string {
   if (p.verdict === "new-capabilities") return `new capabilities (${p.risk})`;
   if (p.verdict === "incomplete") return "couldn't scan every file";
-  return p.risk === "high" ? "no new capabilities, but provenance was lost (high)" : "no new capabilities";
+  if (p.risk !== "review" && p.risk !== "high") return "no new capabilities";
+  const lostProvenance = p.provenance.from?.attested === true && !p.provenance.to.attested;
+  const concerns = [
+    ...(lostProvenance ? ["provenance was lost"] : []),
+    ...p.signals.filter((sig) => sig.risk !== "info").map((sig) => sig.message),
+    ...(p.source?.newMissing?.length ? ["new files aren't in the repository"] : []),
+  ];
+  return `no new capabilities, but ${concerns.join("; ") || "see below"} (${p.risk})`;
+}
+
+const SIGNAL_LABELS: Record<Signal["kind"], string> = { publisher: "publisher", maintainers: "maintainers", "fresh-release": "released" };
+
+const MAX_ENTRIES = 3;
+
+function entryText(changes: readonly EntryChange[], arrow: string): string {
+  const one = (c: EntryChange) => {
+    if (c.contentChanged) return `${c.entry} ${c.to} changed`;
+    if (c.from === null) return `${c.entry} added (${c.to ?? "blocked"})`;
+    if (c.to === null) return `${c.entry} removed (was ${c.from})`;
+    return `${c.entry} ${c.from} ${arrow} ${c.to}`;
+  };
+  const shown = changes.slice(0, MAX_ENTRIES).map(one).join(", ");
+  return changes.length > MAX_ENTRIES ? `${shown}, +${changes.length - MAX_ENTRIES} more (details in --json)` : shown;
 }
 
 function describe(c: Change): string {

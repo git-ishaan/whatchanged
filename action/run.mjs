@@ -20,6 +20,7 @@ ensureCommits([base, head]);
 const args = ["--lockfile-diff", `${base}..${head}`, "--json", "--fail-on", "never"];
 if (input("LOCKFILE")) args.push("--lockfile", input("LOCKFILE"));
 if (input("REGISTRY")) args.push("--registry", input("REGISTRY"));
+if (input("FRESH_HOURS")) args.push("--fresh-hours", input("FRESH_HOURS"));
 // The workflow token lifts GitHub's 60-requests-an-hour limit for reading public repository trees.
 if (input("SOURCE") === "true") args.push("--source");
 let report;

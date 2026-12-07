@@ -39,6 +39,31 @@ export interface VersionScan {
   files: number;
   /** Files that look minified (very long lines). Used to spot a minified file appearing in a package that had none. */
   minified: string[];
+  /** SF3: entry points from package.json ("main", "bin.<name>", "exports[\".\"].import", "postinstall") and the file each names. */
+  entries: Record<string, Entry>;
+}
+
+export interface Entry {
+  /** The target path, normalized (no leading "./"); null for a blocked exports subpath. */
+  target: string | null;
+  /** For install scripts only: a hash of the file the script runs, to see when its code changes under the same command. */
+  hash?: string;
+}
+
+/** SF3: an entry point that was added, removed or retargeted, or an install script whose file changed. */
+export interface EntryChange {
+  entry: string;
+  from: string | null;
+  to: string | null;
+  /** Same install script and file, new contents. */
+  contentChanged?: boolean;
+}
+
+/** SF1 and SF2: package-level signals that aren't in the code. */
+export interface Signal {
+  kind: "publisher" | "maintainers" | "fresh-release";
+  risk: Risk;
+  message: string;
 }
 
 export interface Provenance {
@@ -88,6 +113,12 @@ export interface PackageDiff {
   files: { from: number; to: number; added: number; removed: number };
   /** Present with --source. */
   source?: SourceCheck;
+  /** npm accounts that published each version ("GitHub Actions" for trusted publishing), when the registry says. */
+  publisher?: { from: string | null; to: string | null };
+  /** When the new version was published (ISO 8601), when the registry says. */
+  published?: string;
+  signals: Signal[];
+  entryPoints: EntryChange[];
 }
 
 export interface Skipped {

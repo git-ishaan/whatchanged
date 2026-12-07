@@ -31,6 +31,17 @@ before(async () => {
       "1.0.0": { files: { "index.js": "module.exports = 1;\n" }, provenance: true },
       "1.1.0": { files: { "index.js": "module.exports = 2;\n", "extra.js": "module.exports = 3;\n" }, provenance: true },
     },
+    handover: {
+      "1.0.0": { files: { "index.js": "module.exports = 1;\n" }, manifest: { _npmUser: { name: "ann" }, maintainers: [{ name: "ann" }] } },
+      "1.0.1": {
+        files: { "package.json": JSON.stringify({ name: "handover", version: "1.0.1", bin: { handover: "cli.js" } }), "index.js": "module.exports = 2;\n", "cli.js": "#!/usr/bin/env node\n" },
+        manifest: { _npmUser: { name: "mallory" }, maintainers: [{ name: "ann" }, { name: "mallory" }], _npmOperationalInternal: { tmp: `tmp/handover_1.0.1_${Date.now() - 2 * 3_600_000}_0.5` } },
+      },
+    },
+    "fresh-fallback": {
+      "1.0.0": { files: { "index.js": "1" } },
+      "1.0.1": { files: { "index.js": "2" }, published: new Date(Date.now() - 30 * 60_000).toISOString() },
+    },
     tampered: {
       "1.0.0": { files: { "index.js": "1" } },
       "1.0.1": { files: { "index.js": "2" }, tamper: true },
@@ -98,7 +109,7 @@ describe("output and exit codes", () => {
   it("--json validates against the published schema (A6)", async () => {
     const schema = JSON.parse(readFileSync(fileURLToPath(new URL("../../schema/report.schema.json", import.meta.url)), "utf8"));
     const validate = new Ajv2020({ allErrors: true, validateFormats: false }).compile(schema);
-    for (const spec of ["left-pad-utils@2.0.0..2.0.1", "@scope/quiet@1.0.0..1.1.0", "side-effects@1.0.0..1.0.1"]) {
+    for (const spec of ["left-pad-utils@2.0.0..2.0.1", "@scope/quiet@1.0.0..1.1.0", "side-effects@1.0.0..1.0.1", "handover@1.0.0..1.0.1"]) {
       const report = JSON.parse((await cli(spec, "--json")).stdout);
       assert.ok(validate(report), `${spec}: ${JSON.stringify(validate.errors)}`);
     }
@@ -111,6 +122,32 @@ describe("output and exit codes", () => {
     assert.match(r.stdout, /\| \+ \| network \| https module \| \[`lib\/index\.js:1`\]\(https:\/\/app\.unpkg\.com\/left-pad-utils@2\.0\.1\/files\/lib\/index\.js#L1\) \| high \|/);
     assert.match(r.stdout, /Provenance: 2\.0\.0 has provenance, 2\.0\.1 no provenance\./);
     assert.match(r.stdout, /✅ \*\*@scope\/quiet\*\* 1\.0\.0 → 1\.1\.0: no new capabilities/);
+  });
+
+  it("flags a new publisher, a fresh release and a new bin (SF1–SF3)", async () => {
+    const r = await cli("handover@1.0.0..1.0.1", "--plain");
+    assert.equal(r.code, 1, r.stderr);
+    assert.match(r.stdout, /\[!\] handover 1\.0\.0 -> 1\.0\.1 +no new capabilities, but published by mallory, who wasn't a maintainer of 1\.0\.0; published 2 hours ago \(less than 72 hours\) \(review\)/);
+    assert.match(r.stdout, /publisher +published by mallory, who wasn't a maintainer of 1\.0\.0 +\(review\)/);
+    assert.match(r.stdout, /maintainers +maintainers added mallory\n/);
+    assert.match(r.stdout, /released +published 2 hours ago \(less than 72 hours\) +\(review\)/);
+    assert.match(r.stdout, /entry points +bin\.handover added \(cli\.js\)/);
+    const report = JSON.parse((await cli("handover@1.0.0..1.0.1", "--json", "--fresh-hours", "1")).stdout).packages[0];
+    assert.deepEqual(report.publisher, { from: "ann", to: "mallory" });
+    assert.match(report.published, /^\d{4}-\d\d-\d\dT/);
+    assert.deepEqual(report.signals.map((x: { kind: string }) => x.kind), ["publisher", "maintainers"], "2 hours is past a 1-hour threshold");
+    const md = (await cli("handover@1.0.0..1.0.1", "--markdown")).stdout;
+    assert.match(md, /⚠️ \*\*handover\*\*/);
+    assert.match(md, /Publisher: published by mallory, who wasn't a maintainer of 1\.0\.0 \(review\)\./);
+    assert.match(md, /Entry points: bin\.handover added \(cli\.js\)\./);
+  });
+
+  it("falls back to the packument's publish time, and --fresh-hours 0 turns the check off", async () => {
+    assert.match((await cli("fresh-fallback@1.0.0..1.0.1", "--plain")).stdout, /released +published 30 minutes ago/);
+    const off = await cli("fresh-fallback@1.0.0..1.0.1", "--plain", "--fresh-hours", "0");
+    assert.equal(off.code, 0);
+    assert.doesNotMatch(off.stdout, /released/);
+    assert.equal((await run(["--fresh-hours", "soon", "x"])).code, 2);
   });
 
   it("--fail-on sets the exit threshold", async () => {

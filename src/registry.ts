@@ -13,6 +13,12 @@ export interface Manifest {
   name: string;
   version: string;
   gitHead?: string;
+  /** The account that published this version; trustedPublisher is set for npm trusted publishing (OIDC). */
+  _npmUser?: { name?: string; trustedPublisher?: unknown };
+  /** Maintainers when this version was published: objects, or "name <email>" strings in old manifests. */
+  maintainers?: ({ name?: string } | string)[];
+  /** npm's upload record; its tmp path holds the publish time in milliseconds. */
+  _npmOperationalInternal?: { tmp?: string };
   repository?: string | { type?: string; url?: string; directory?: string };
   dist: {
     tarball: string;
@@ -68,6 +74,18 @@ export class Registry {
     const time = body.time ?? {};
     versions.sort((a, b) => (time[a] && time[b] ? Date.parse(time[a]) - Date.parse(time[b]) : compareVersions(a, b)));
     return { versions, tags: body["dist-tags"] ?? {} };
+  }
+
+  /**
+   * When a version was published, from the full packument's `time` map. Only used for registries whose manifests carry
+   * no upload record. ponytail: downloads the whole packument (megabytes for big packages); fine as a fallback.
+   */
+  async publishTime(name: string, version: string): Promise<number | undefined> {
+    const res = await this.get(`${this.base}/${encodeName(name)}`, "application/json");
+    await ok(res, name);
+    const time = ((await readJson(res, name)) as { time?: Record<string, unknown> }).time?.[version];
+    const ms = typeof time === "string" ? Date.parse(time) : Number.NaN;
+    return Number.isNaN(ms) ? undefined : ms;
   }
 
   /** The tarball, checked against the manifest's integrity hash and cached under that hash. */
