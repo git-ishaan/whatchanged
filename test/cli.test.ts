@@ -133,7 +133,7 @@ describe("output and exit codes", () => {
     assert.equal(driver.name, "whatchanged");
     const results = sarif.runs[0].results as { ruleId: string; ruleIndex: number; level: string; message: { text: string }; locations: { physicalLocation: { artifactLocation: { uri: string }; region?: { startLine: number } } }[] }[];
     for (const res of results) assert.equal(driver.rules[res.ruleIndex].id, res.ruleId);
-    assert.deepEqual(results.map((x) => `${x.ruleId} ${x.level}`).sort(), ["env error", "fresh-release warning", "network error", "provenance-lost error", "publisher warning"]);
+    assert.deepEqual(results.map((x) => `${x.ruleId} ${x.level}`).sort(), ["env error", "fresh-release warning", "network error", "provenance-lost error"]);
     const network = results.find((x) => x.ruleId === "network");
     assert.match(network?.message.text ?? "", /^left-pad-utils 2\.0\.0 → 2\.0\.1: new network: https module at lib\/index\.js:1 \(https:\/\/app\.unpkg\.com\/left-pad-utils@2\.0\.1\/files\/lib\/index\.js#L1\)\.$/);
     assert.deepEqual(network?.locations[0]?.physicalLocation, { artifactLocation: { uri: "https://app.unpkg.com/left-pad-utils@2.0.1/files/lib/index.js" }, region: { startLine: 1 } });
@@ -144,8 +144,8 @@ describe("output and exit codes", () => {
   it("flags a new publisher, a fresh release and a new bin (SF1–SF3)", async () => {
     const r = await cli("handover@1.0.0..1.0.1", "--plain");
     assert.equal(r.code, 1, r.stderr);
-    assert.match(r.stdout, /\[!\] handover 1\.0\.0 -> 1\.0\.1 +no new capabilities, but published by mallory, who wasn't a maintainer of 1\.0\.0; published 2 hours ago \(less than 72 hours\) \(review\)/);
-    assert.match(r.stdout, /publisher +published by mallory, who wasn't a maintainer of 1\.0\.0 +\(review\)/);
+    assert.match(r.stdout, /\[!\] handover 1\.0\.0 -> 1\.0\.1 +no new capabilities, but published 2 hours ago \(less than 72 hours\) \(review\)/);
+    assert.match(r.stdout, /publisher +published by mallory, who wasn't a maintainer of 1\.0\.0\n/);
     assert.match(r.stdout, /maintainers +maintainers added mallory\n/);
     assert.match(r.stdout, /released +published 2 hours ago \(less than 72 hours\) +\(review\)/);
     assert.match(r.stdout, /entry points +bin\.handover added \(cli\.js\)/);
@@ -155,7 +155,9 @@ describe("output and exit codes", () => {
     assert.deepEqual(report.signals.map((x: { kind: string }) => x.kind), ["publisher", "maintainers"], "2 hours is past a 1-hour threshold");
     const md = (await cli("handover@1.0.0..1.0.1", "--markdown")).stdout;
     assert.match(md, /⚠️ \*\*handover\*\*/);
-    assert.match(md, /Publisher: published by mallory, who wasn't a maintainer of 1\.0\.0 \(review\)\./);
+    assert.match(md, /Publisher: published by mallory, who wasn't a maintainer of 1\.0\.0\./);
+    const later = await cli("handover@1.0.0..1.0.1", "--quiet", "--fresh-hours", "1");
+    assert.equal(later.code, 0, "once the release is older than the threshold, a publisher change alone passes");
     assert.match(md, /Entry points: bin\.handover added \(cli\.js\)\./);
   });
 

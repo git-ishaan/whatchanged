@@ -7,7 +7,6 @@ const PACKAGE_RULES = {
   "not-scanned": "A file in the new version couldn't be parsed, so a capability could hide in it",
   "provenance-lost": "The new version has no provenance attestation; the old one did",
   "new-unpublished-source": "New published files aren't in the repository at the commit the version was published from",
-  publisher: "The new version was published by someone who wasn't a maintainer before, or not by trusted publishing",
   "fresh-release": "The new version was published very recently",
   "not-compared": "The update couldn't be compared, so nothing was checked",
 } as const;
@@ -61,7 +60,7 @@ export function toSarif(report: Report, locate: (name: string, to: string) => Lo
     if (p.provenance.from?.attested && !p.provenance.to.attested) add("provenance-lost", "high", p.name, p.to, `${title}: ${p.from} has provenance, ${p.to} doesn't.`, page, "");
     for (const u of p.unscanned) add("not-scanned", "review", p.name, p.to, `${title}: ${u.file} couldn't be scanned (${u.reason}), so a capability could hide in it.`, file(u.file, 1), `unscanned ${u.file}`);
     if (p.source?.newMissing?.length) add("new-unpublished-source", "review", p.name, p.to, `${title}: published files not in ${p.source.repo}: ${p.source.newMissing.join(", ")}.`, page, p.source.newMissing.join(","));
-    for (const s of p.signals) if (s.kind !== "maintainers") add(s.kind, s.risk, p.name, p.to, `${title}: ${s.message}.`, page, s.kind);
+    for (const s of p.signals) if (s.kind === "fresh-release") add(s.kind, s.risk, p.name, p.to, `${title}: ${s.message}.`, page, s.kind);
   }
   for (const s of report.skipped) {
     const at = s.name.lastIndexOf("@");

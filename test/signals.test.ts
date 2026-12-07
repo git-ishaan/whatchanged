@@ -12,29 +12,36 @@ const user = (name: string, trusted = false) => ({ _npmUser: { name, ...(trusted
 const people = (...names: string[]) => names.map((name) => ({ name, email: `${name}@example.com` }));
 
 describe("publisher signals (SF1)", () => {
-  it("flags a publisher who wasn't a maintainer of the old version (event-stream 3.3.5)", () => {
+  it("names a publisher who wasn't a maintainer of the old version (event-stream 3.3.5), as info", () => {
     const s = publisherSignals(manifest("3.3.4", { ...user("dominictarr"), maintainers: people("dominictarr") }), manifest("3.3.5", { ...user("right9ctrl"), maintainers: people("dominictarr", "right9ctrl") }));
     assert.deepEqual(s, [
-      { kind: "publisher", risk: "review", message: "published by right9ctrl, who wasn't a maintainer of 3.3.4" },
+      { kind: "publisher", risk: "info", message: "published by right9ctrl, who wasn't a maintainer of 3.3.4" },
       { kind: "maintainers", risk: "info", message: "maintainers added right9ctrl" },
     ]);
   });
 
-  it("lists a hand-over between existing maintainers, and a move to trusted publishing, as info", () => {
+  it("describes hand-overs, trusted publishing and provenance", () => {
     const team = { maintainers: people("ann", "bob") };
-    assert.deepEqual(publisherSignals(manifest("1.0.0", { ...user("ann"), ...team }), manifest("1.0.1", { ...user("bob"), ...team })), [{ kind: "publisher", risk: "info", message: "published by bob; 1.0.0 by ann" }]);
-    assert.deepEqual(publisherSignals(manifest("1.0.0", { ...user("ann"), ...team }), manifest("1.0.1", { ...user("GitHub Actions", true), ...team })), [
-      { kind: "publisher", risk: "info", message: "published by GitHub Actions (trusted publishing); 1.0.0 by ann" },
+    const attested = { tarball: "x", attestations: { provenance: { predicateType: "https://slsa.dev/provenance/v1" } } };
+    const message = (a: Partial<Manifest>, b: Partial<Manifest>) => publisherSignals(manifest("1.0.0", a), manifest("1.0.1", b)).map((x) => x.message);
+    assert.deepEqual(message({ ...user("ann"), ...team }, { ...user("bob"), ...team }), ["published by bob; 1.0.0 by ann"]);
+    assert.deepEqual(message({ ...user("ann"), ...team }, { ...user("GitHub Actions", true), ...team }), ["published by GitHub Actions (trusted publishing); 1.0.0 by ann"]);
+    assert.deepEqual(message({ ...user("GitHub Actions", true), ...team }, { ...user("ann"), ...team }), ["published by the account ann; 1.0.0 came from trusted publishing"]);
+    assert.deepEqual(message({ ...user("colinmcd94"), maintainers: people("colinmcd94") }, { ...user("colinhacks"), maintainers: people("colinmcd94"), dist: attested }), [
+      "published by colinhacks, who wasn't a maintainer of 1.0.0; built with provenance",
     ]);
   });
 
-  it("flags a move away from trusted publishing, even to a maintainer", () => {
-    const team = { maintainers: people("ann") };
-    const s = publisherSignals(manifest("1.0.0", { ...user("GitHub Actions", true), ...team }), manifest("1.0.1", { ...user("ann"), ...team }));
-    assert.deepEqual(s, [{ kind: "publisher", risk: "review", message: "published by the account ann; 1.0.0 came from trusted publishing" }]);
+  it("never raises the risk on its own", () => {
+    const s = publisherSignals(manifest("1.0.0", { ...user("GitHub Actions", true), maintainers: people("a") }), manifest("1.0.1", { ...user("mallory"), maintainers: people("mallory") }));
+    assert.ok(s.every((x) => x.risk === "info"));
   });
 
-  it("reads old string maintainers, and says nothing when the registry gives no publisher", () => {
+  it("shortens long maintainer lists, reads old string maintainers, and says nothing without a publisher", () => {
+    const many = people("a", "b", "c", "d", "e", "f", "g");
+    assert.deepEqual(publisherSignals(manifest("1.0.0", { maintainers: many }), manifest("1.0.1", { maintainers: people("z") })), [
+      { kind: "maintainers", risk: "info", message: "maintainers added z; removed a, b, c, d, e and 2 more" },
+    ]);
     const s = publisherSignals(manifest("1.0.0", { ...user("ann"), maintainers: ["ann <ann@example.com>"] }), manifest("1.0.1", { ...user("ann"), maintainers: ["ann <ann@example.com>", "cat <c@example.com>"] }));
     assert.deepEqual(s, [{ kind: "maintainers", risk: "info", message: "maintainers added cat" }]);
     assert.deepEqual(publisherSignals(manifest("1.0.0"), manifest("1.0.1")), []);

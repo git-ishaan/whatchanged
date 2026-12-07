@@ -1,5 +1,5 @@
 import type { Signal } from "./model.js";
-import type { Manifest } from "./registry.js";
+import { type Manifest, provenanceOf } from "./registry.js";
 
 /** The npm account that published a version. Trusted publishing (OIDC from CI) shows as "GitHub Actions" or similar. */
 export const publisherOf = (m: Manifest): string | null => (typeof m._npmUser?.name === "string" ? m._npmUser.name : null);
@@ -12,8 +12,11 @@ function maintainersOf(m: Manifest): string[] | null {
 }
 
 /**
- * SF1: who published the new version, compared with the old one. A publisher who wasn't a maintainer of the old version
- * (the event-stream shape) or a move away from trusted publishing is worth a look; other changes are listed as info.
+ * SF1: who published the new version, compared with the old one, and maintainers added or removed. Always info: real
+ * projects hand releases to new maintainers all the time (express's 2024 releases all came from people who weren't
+ * maintainers of the version before), so a publisher change alone would bury the report in false alarms. The risky
+ * cases are caught elsewhere: leaving trusted publishing loses provenance (high), and a takeover that adds code
+ * shows up as new capabilities.
  */
 export function publisherSignals(from: Manifest, to: Manifest): Signal[] {
   const out: Signal[] = [];
@@ -21,15 +24,18 @@ export function publisherSignals(from: Manifest, to: Manifest): Signal[] {
   const b = publisherOf(to);
   const before = maintainersOf(from);
   if (a && b && a !== b) {
-    if (trusted(from) && !trusted(to)) out.push({ kind: "publisher", risk: "review", message: `published by the account ${b}; ${from.version} came from trusted publishing` });
-    else if (!trusted(to) && before && !before.includes(b)) out.push({ kind: "publisher", risk: "review", message: `published by ${b}, who wasn't a maintainer of ${from.version}` });
-    else out.push({ kind: "publisher", risk: "info", message: `published by ${trusted(to) ? `${b} (trusted publishing)` : b}; ${from.version} by ${a}` });
+    const built = provenanceOf(to).attested ? "; built with provenance" : "";
+    let message = `published by ${trusted(to) ? `${b} (trusted publishing)` : b}; ${from.version} by ${a}`;
+    if (trusted(from) && !trusted(to)) message = `published by the account ${b}; ${from.version} came from trusted publishing${built}`;
+    else if (!trusted(to) && before && !before.includes(b)) message = `published by ${b}, who wasn't a maintainer of ${from.version}${built}`;
+    out.push({ kind: "publisher", risk: "info", message });
   }
   const after = maintainersOf(to);
   if (before && after) {
+    const list = (names: string[]) => (names.length > 5 ? `${names.slice(0, 5).join(", ")} and ${names.length - 5} more` : names.join(", "));
     const added = after.filter((n) => !before.includes(n));
     const removed = before.filter((n) => !after.includes(n));
-    const parts = [added.length ? `added ${added.join(", ")}` : "", removed.length ? `removed ${removed.join(", ")}` : ""].filter(Boolean);
+    const parts = [added.length ? `added ${list(added)}` : "", removed.length ? `removed ${list(removed)}` : ""].filter(Boolean);
     if (parts.length) out.push({ kind: "maintainers", risk: "info", message: `maintainers ${parts.join("; ")}` });
   }
   return out;
