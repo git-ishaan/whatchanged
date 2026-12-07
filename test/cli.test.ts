@@ -144,10 +144,10 @@ describe("output and exit codes", () => {
   it("flags a new publisher, a fresh release and a new bin (SF1–SF3)", async () => {
     const r = await cli("handover@1.0.0..1.0.1", "--plain");
     assert.equal(r.code, 1, r.stderr);
-    assert.match(r.stdout, /\[!\] handover 1\.0\.0 -> 1\.0\.1 +no new capabilities, but published 2 hours ago \(less than 72 hours\) \(review\)/);
+    assert.match(r.stdout, /\[!\] handover 1\.0\.0 -> 1\.0\.1 +no new capabilities, but published 2 hours ago \(less than 24 hours\) \(review\)/);
     assert.match(r.stdout, /publisher +published by mallory, who wasn't a maintainer of 1\.0\.0\n/);
     assert.match(r.stdout, /maintainers +maintainers added mallory\n/);
-    assert.match(r.stdout, /released +published 2 hours ago \(less than 72 hours\) +\(review\)/);
+    assert.match(r.stdout, /released +published 2 hours ago \(less than 24 hours\) +\(review\)/);
     assert.match(r.stdout, /entry points +bin\.handover added \(cli\.js\)/);
     const report = JSON.parse((await cli("handover@1.0.0..1.0.1", "--json", "--fresh-hours", "1")).stdout).packages[0];
     assert.deepEqual(report.publisher, { from: "ann", to: "mallory" });

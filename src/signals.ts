@@ -47,7 +47,7 @@ export function publishedAt(m: Manifest): number | undefined {
   return t ? Number(t[1]) : undefined;
 }
 
-/** SF2: a version published less than `hours` ago. npm lets authors unpublish for 72 hours, and most malicious releases are pulled within days. */
+/** SF2: a version published less than `hours` ago. Most malicious releases are reported and pulled within hours. */
 export function freshSignal(published: number, hours: number, now: number): Signal | undefined {
   const age = Math.max(0, now - published);
   if (hours <= 0 || age >= hours * 3_600_000) return undefined;

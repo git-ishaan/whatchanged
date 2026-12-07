@@ -26,7 +26,7 @@ inputs:
     default: "true"
   fresh-hours:
     description: Flag versions published less than this many hours ago (review risk). 0 turns it off.
-    default: "72"
+    default: "24"
   fail-on:
     description: Fail the job when an update is at this risk or above (info, review, high, never).
     default: high

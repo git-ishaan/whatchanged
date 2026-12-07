@@ -35,7 +35,7 @@ Options
   --no-cache                      don't read or write the tarball cache
   --source                        also compare published files with the GitHub repository at the
                                   commit each version was published from (uses GITHUB_TOKEN if set)
-  --fresh-hours <n>               flag versions published less than n hours ago (default 72; 0 turns it off)
+  --fresh-hours <n>               flag versions published less than n hours ago (default 24; 0 turns it off)
   --config <path>                 policy file (default .whatchanged.yml; in lockfile mode, as committed at <base>)
   -h, --help                      show this help
   -v, --version                   show the version
@@ -55,8 +55,8 @@ export interface CliIo {
 const FAIL_LEVELS = ["info", "review", "high", "never"] as const;
 type FailOn = (typeof FAIL_LEVELS)[number];
 const CONCURRENCY = 6;
-/** npm lets authors unpublish within 72 hours, and most malicious releases are found and pulled within days. */
-const DEFAULT_FRESH_HOURS = 72;
+/** Most malicious releases are reported and pulled within hours; a day's wait covers them without flagging every update for days. */
+const DEFAULT_FRESH_HOURS = 24;
 
 export async function main(argv: string[], io: CliIo): Promise<number> {
   let args;
@@ -94,7 +94,7 @@ export async function main(argv: string[], io: CliIo): Promise<number> {
   if (!FAIL_LEVELS.includes(failOn)) return usage(io, `--fail-on must be one of ${FAIL_LEVELS.join(", ")}.`);
   if ([v.json, v.markdown, v.sarif].filter(Boolean).length > 1) return usage(io, "Use only one of --json, --markdown and --sarif.");
   const freshHours = Number(v["fresh-hours"]);
-  if (!/^\d+(?:\.\d+)?$/.test(v["fresh-hours"] as string) || !Number.isFinite(freshHours)) return usage(io, "--fresh-hours takes a number of hours, for example 72 (0 turns it off).");
+  if (!/^\d+(?:\.\d+)?$/.test(v["fresh-hours"] as string) || !Number.isFinite(freshHours)) return usage(io, "--fresh-hours takes a number of hours, for example 24 (0 turns it off).");
   if (v.lockfile && !v["lockfile-diff"]) return usage(io, "--lockfile only works with --lockfile-diff.");
   if (!v["lockfile-diff"] && args.positionals.length === 0) return usage(io, "Name a package to compare, for example: whatchanged zod@3.23.8..3.24.1");
   if (v["lockfile-diff"] && args.positionals.length > 0) return usage(io, "Use either package names or --lockfile-diff, not both.");
