@@ -33,7 +33,8 @@ npm install -g whatchanged     # Node 22.18+; or run it once with: npx whatchang
 - **New hosts:** URLs the code contains that the old version didn't.
 - **Provenance:** whether each version has an npm provenance attestation, and whether the update lost it.
 - **Published files that aren't in the source** (`--source`): code added at publish time, compared with the GitHub repository at the commit the version was published from.
-- **Who published it:** the npm account behind the new version, flagged when it wasn't a maintainer of the old one or when publishing moved off trusted publishing, plus maintainers added or removed.
+- **Who published it:** the npm account behind the new version, noted when it wasn't a maintainer of the old one or when publishing moved off trusted publishing, plus maintainers added or removed.
+- **Why it's in your tree:** for a transitive update, the chain that pulls it in (`express > body-parser`).
 - **Fresh releases:** versions published less than 72 hours ago (`--fresh-hours`), the window in which most malicious releases get pulled.
 - **Entry-point changes:** `main`, `bin`, `exports` and the file an install script runs, including a postinstall file whose code changed under the same command.
 - **SARIF output** (`--sarif`) for GitHub code scanning, with each alert on the lockfile line of the update.

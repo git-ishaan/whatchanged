@@ -25,10 +25,10 @@ export WHATCHANGED_CACHE="$work/cache"
 whatchanged --help > /dev/null
 whatchanged --version
 
-# A patch release with no new capabilities, but the first one from a new npm account: exit 1 (review).
-expect_exit 1 whatchanged zod@3.23.8..3.24.1
-# The event-stream takeover: published by someone who wasn't a maintainer of the version before.
-expect_exit 1 whatchanged event-stream@3.3.4..3.3.5 --fresh-hours 0
+# A patch release with no new capabilities: exit 0. Its new publisher is listed as info.
+expect_exit 0 whatchanged zod@3.23.8..3.24.1 --fresh-hours 0
+# The event-stream takeover release names a publisher who wasn't a maintainer of the version before.
+whatchanged event-stream@3.3.4..3.3.5 --fresh-hours 0 | grep -q "published by right9ctrl, who wasn't a maintainer of 3.3.4"
 # A release that shipped new capabilities (axios 1.0.0 published its build scripts): exit 1.
 expect_exit 1 whatchanged axios@0.27.2..1.0.0 --plain
 # Only fail on high risk; info and review still print.
@@ -38,7 +38,7 @@ expect_exit 0 whatchanged axios@0.27.2..1.0.0 --fail-on never --quiet
 whatchanged ms@2.1.3 --quiet
 whatchanged left-pad --quiet
 # Machine-readable and Markdown output.
-whatchanged zod@3.23.8..3.24.1 --json --fail-on high | node -e 'const r = JSON.parse(require("fs").readFileSync(0, "utf8")); if (r.packages[0].verdict !== "no-new-capabilities") process.exit(1)'
+whatchanged zod@3.23.8..3.24.1 --json --fresh-hours 0 | node -e 'const r = JSON.parse(require("fs").readFileSync(0, "utf8")); if (r.packages[0].verdict !== "no-new-capabilities") process.exit(1)'
 whatchanged esbuild@0.24.0..0.24.2 --markdown > /dev/null
 expect_exit 1 whatchanged axios@0.27.2..1.0.0 --sarif > "$work/axios.sarif"
 node -e 'const s = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (s.version !== "2.1.0" || s.runs[0].results.length === 0) process.exit(1)' "$work/axios.sarif"
@@ -65,6 +65,7 @@ cp test/fixtures/lockfiles/npm/before.package-lock.json "$repo/package-lock.json
   whatchanged --lockfile-diff main..deps
   whatchanged --lockfile-diff main..deps --lockfile package-lock.json --markdown > /dev/null
   whatchanged --lockfile-diff main..deps --sarif > /dev/null
+  whatchanged --lockfile-diff main..deps --json | node -e 'const r = JSON.parse(require("fs").readFileSync(0, "utf8")); if (!r.packages.every((p) => Array.isArray(p.via))) process.exit(1)'
   git switch -q main
   cp "$OLDPWD/test/fixtures/lockfiles/npm/after.package-lock.json" package-lock.json
   whatchanged --lockfile-diff main.. --quiet

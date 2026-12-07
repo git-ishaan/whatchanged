@@ -15,15 +15,13 @@ whatchanged zod@3.23.8..3.24.1
 ```
 whatchanged: 1 dependency update
 
-  ⚠️ zod 3.23.8 → 3.24.1   no new capabilities, but published by colinhacks, who wasn't a maintainer of 3.23.8 (review)
+  ✅ zod 3.23.8 → 3.24.1   no new capabilities
          provenance   3.23.8 has provenance, 3.24.1 has provenance
-         publisher    published by colinhacks, who wasn't a maintainer of 3.23.8  (review)
+         publisher    published by colinhacks, who wasn't a maintainer of 3.23.8; built with provenance
          maintainers  maintainers added colinhacks; removed colinmcd94, vriad
 
-1 package compared, 1 with no new capabilities, 1 to review.
+1 package compared, 1 with no new capabilities.
 ```
-
-No new capabilities, but 3.24.1 was the first release from a new npm account, so it's marked for review. That one was the author's new account; the flag can't know that, but it's worth the ten seconds to check.
 
 Then, inside a repository where a lockfile changed on your branch:
 
@@ -78,10 +76,11 @@ Versions can be dist-tags: `whatchanged react@18.3.1..next`.
 - **new capabilities** means at least one item is `review` or `high`. **no new capabilities** can still list `info` items. **incomplete** means a file couldn't be parsed; it's listed as `? not scanned`.
 - **provenance** is shown for both versions. Losing provenance is rated `high`.
 - **source** (with `--source`) says whether every published code file is in the repository at the commit the version was published from. A file that's both new in this version and missing from the source is rated `review`: code added at publish time. Packages that publish build output (most files missing) are reported as not comparable rather than flagged.
-- **publisher** (npm only) names the account that published the new version when it differs from the old one. It's `review` when that account wasn't a maintainer of the old version (the event-stream takeover shape) or when publishing moved from trusted publishing to a personal account; otherwise `info`. **maintainers** lists maintainers added or removed (`info`).
+- **pulled in by** (lockfile mode) names the chain of packages that brings in a transitive update, starting at your direct dependency: `express > body-parser`. Direct dependencies show none. Every supported lockfile works; Yarn 1 also reads the `package.json` next to the lockfile, since its lockfile doesn't say which dependencies are direct.
+- **publisher** (npm only) names the account that published the new version when it differs from the old one, says when that account wasn't a maintainer of the old version or when publishing moved off trusted publishing, and notes provenance. **maintainers** lists maintainers added or removed. Both are `info`: projects hand releases to new maintainers all the time, so they never flag an update on their own. The risky cases are rated elsewhere: leaving trusted publishing loses provenance (`high`), and a takeover that ships code shows up as new capabilities.
 - **released** says the new version is younger than `--fresh-hours` (default 72 hours): `review`, a reason to wait a few days rather than evidence of anything. The time comes from the version's manifest on registry.npmjs.org; other registries are asked for the full package metadata, and an unknown time isn't flagged.
 - **entry points** lists changes to what runs when the package is imported, executed or installed: `main`, `bin.<command>`, `exports["<path>"].<condition>` and the file an install script runs (`postinstall` … `changed` when the command is the same but the file's code changed). These are `info`; the capabilities in those files are rated as usual.
-- A package with **no new capabilities** can still be marked ⚠️ when a publisher, release-age, provenance or source item is `review` or `high`; the verdict line says which.
+- A package with **no new capabilities** can still be marked ⚠️ when a release-age, provenance or source item is `review` or `high`; the verdict line says which.
 - **(allowed by policy)** marks a change to a capability your `.whatchanged.yml` allows for that package. It's rated `info`.
 
 ### Policy file
