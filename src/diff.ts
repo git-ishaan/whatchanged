@@ -58,6 +58,12 @@ export function diffVersions(input: DiffInput): PackageDiff {
     if (gainsNetwork && gainsAllEnv && (c.capability === "network" || c.detail === ALL_ENV)) c.risk = "high";
     else if (c.detail === ALL_ENV && c.risk === "info") c.risk = "review";
   }
+  // A new minified file runs on import or install only when it's an entry point (main, exports, bin, an install
+  // script's file): then it's high. A side bundle, such as a browser build in dist/, runs only if something loads it.
+  const entryFiles = new Set(Object.values(input.to.scan.entries).flatMap((e) => (e.target ? [e.target, `${e.target}.js`, `${e.target}/index.js`] : [])));
+  for (const c of added) {
+    if (c.capability === "obfuscation" && c.detail.startsWith(MINIFIED) && c.risk === "high" && !entryFiles.has(c.where[0]?.file ?? "")) c.risk = "review";
+  }
   for (const c of added) {
     if (input.allowed?.has(c.capability)) {
       c.risk = "info";
@@ -118,10 +124,12 @@ function riskOf(fact: Fact, isNewCapability: boolean): Risk {
   return "info";
 }
 
+const MINIFIED = "new minified file ";
+
 /** A minified file appearing in a package that shipped none before is an obfuscation signal. */
 function withMinifiedSignal(old: VersionScan | null, facts: Fact[], current?: VersionScan): Fact[] {
   if (!current || !old || old.minified.length > 0) return facts;
-  return [...facts, ...current.minified.map((file): Fact => ({ capability: "obfuscation", detail: `new minified file ${file}`, file, line: 1 }))];
+  return [...facts, ...current.minified.map((file): Fact => ({ capability: "obfuscation", detail: `${MINIFIED}${file}`, file, line: 1 }))];
 }
 
 function group(facts: readonly Fact[]): Map<string, Fact[]> {
