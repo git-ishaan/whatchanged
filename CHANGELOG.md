@@ -15,4 +15,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - `.whatchanged.yml` policy: capabilities each package is allowed to have; read from the base ref in lockfile mode.
 - `--source`: compares published files with the GitHub repository at the version's `gitHead` and flags new files that aren't in the source.
 - Action: `deps:no-new-capabilities` label, `source` input, findings link to the exact line on unpkg.
+- Publisher signal: the npm account that published the new version, rated review when it wasn't a maintainer of the old version or when publishing moved off trusted publishing; maintainers added or removed are listed.
+- Fresh release flag: versions published less than `--fresh-hours` ago (default 72) are rated review. Action input `fresh-hours`.
+- Entry-point diff: changes to `main`, `bin`, `exports` and the file each install script runs, including a changed install file under the same command.
+- `--sarif`: SARIF 2.1.0 for code scanning; in lockfile mode each result points at the lockfile line of the update.
 - Safe in-memory tarball reading with integrity checks, path-traversal rejection and size limits. Package code is never run.

@@ -15,11 +15,15 @@ whatchanged zod@3.23.8..3.24.1
 ```
 whatchanged: 1 dependency update
 
-  ✅ zod 3.23.8 → 3.24.1   no new capabilities
+  ⚠️ zod 3.23.8 → 3.24.1   no new capabilities, but published by colinhacks, who wasn't a maintainer of 3.23.8 (review)
          provenance   3.23.8 has provenance, 3.24.1 has provenance
+         publisher    published by colinhacks, who wasn't a maintainer of 3.23.8  (review)
+         maintainers  maintainers added colinhacks; removed colinmcd94, vriad
 
-1 package compared, 1 with no new capabilities.
+1 package compared, 1 with no new capabilities, 1 to review.
 ```
+
+No new capabilities, but 3.24.1 was the first release from a new npm account, so it's marked for review. That one was the author's new account; the flag can't know that, but it's worth the ten seconds to check.
 
 Then, inside a repository where a lockfile changed on your branch:
 
@@ -46,6 +50,8 @@ Versions can be dist-tags: `whatchanged react@18.3.1..next`.
 | `--fail-on <level>` | Exit 1 at this risk or above: `info`, `review` (default), `high`, `never` | `whatchanged axios@0.27.2..1.0.0 --fail-on high` |
 | `--json` | The report as JSON, matching [schema/report.schema.json](../schema/report.schema.json) | `whatchanged zod --json \| jq '.packages[0].verdict'` |
 | `--markdown` | The report as Markdown, as the Action posts it | `whatchanged --lockfile-diff main..HEAD --markdown > report.md` |
+| `--sarif` | SARIF 2.1.0 for GitHub code scanning and other dashboards. Only `review` and `high` items become results. In lockfile mode each result points at the lockfile line of the update | `whatchanged --lockfile-diff main..HEAD --sarif > whatchanged.sarif` |
+| `--fresh-hours <n>` | Flag a version published less than `n` hours ago (`review`). Default 72, the window in which npm lets authors unpublish; `0` turns it off | `whatchanged zod --fresh-hours 24` |
 | `--plain` | No emoji or arrows (screen readers, logs) | `whatchanged zod --plain` |
 | `--quiet` | Only the summary line | `whatchanged zod --quiet` |
 | `--no-color` | No color; `NO_COLOR` is respected too | |
@@ -72,6 +78,10 @@ Versions can be dist-tags: `whatchanged react@18.3.1..next`.
 - **new capabilities** means at least one item is `review` or `high`. **no new capabilities** can still list `info` items. **incomplete** means a file couldn't be parsed; it's listed as `? not scanned`.
 - **provenance** is shown for both versions. Losing provenance is rated `high`.
 - **source** (with `--source`) says whether every published code file is in the repository at the commit the version was published from. A file that's both new in this version and missing from the source is rated `review`: code added at publish time. Packages that publish build output (most files missing) are reported as not comparable rather than flagged.
+- **publisher** (npm only) names the account that published the new version when it differs from the old one. It's `review` when that account wasn't a maintainer of the old version (the event-stream takeover shape) or when publishing moved from trusted publishing to a personal account; otherwise `info`. **maintainers** lists maintainers added or removed (`info`).
+- **released** says the new version is younger than `--fresh-hours` (default 72 hours): `review`, a reason to wait a few days rather than evidence of anything. The time comes from the version's manifest on registry.npmjs.org; other registries are asked for the full package metadata, and an unknown time isn't flagged.
+- **entry points** lists changes to what runs when the package is imported, executed or installed: `main`, `bin.<command>`, `exports["<path>"].<condition>` and the file an install script runs (`postinstall` … `changed` when the command is the same but the file's code changed). These are `info`; the capabilities in those files are rated as usual.
+- A package with **no new capabilities** can still be marked ⚠️ when a publisher, release-age, provenance or source item is `review` or `high`; the verdict line says which.
 - **(allowed by policy)** marks a change to a capability your `.whatchanged.yml` allows for that package. It's rated `info`.
 
 ### Policy file
@@ -118,11 +128,30 @@ Capabilities: `network`, `fs-write`, `process`, `env`, `dynamic-code`, `native`,
 | `label` | `deps:no-new-capabilities` | Added when every update has no new capabilities, removed when one does. Empty to turn it off |
 | `source` | `true` | Compare published files with each package's GitHub repository (uses the workflow token) |
 | `registry` | registry.npmjs.org | Another registry |
+| `fresh-hours` | `72` | Flag versions published less than this many hours ago (`review`); `0` turns it off |
 | `base`, `head` | the pull request's commits | Other refs |
 
 Outputs: `packages` (updates compared), `flagged` (at review or high), `risk` (`none`, `info`, `review`, `high`). The report also goes to the job summary. The comment is posted once and edited on every re-run; nothing is posted until a lockfile change has something to report. Each finding links to its line in the published file on unpkg.
 
 **Dependabot and Renovate:** the workflow above works on their pull requests because it only uses `pull_request` and the workflow token; set `permissions: pull-requests: write` explicitly, since Dependabot runs get a read-only token otherwise.
+
+**GitHub code scanning (SARIF):** upload the review and high items as code scanning alerts on the lockfile lines they come from.
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+  - run: npx whatchanged --lockfile-diff "origin/${{ github.base_ref }}..HEAD" --sarif > whatchanged.sarif || [ $? -eq 1 ]
+  - uses: github/codeql-action/upload-sarif@v4
+    with:
+      sarif_file: whatchanged.sarif
+```
+
+Outside lockfile mode, results point at the package file on unpkg or the version's npm page, which code scanning can't place in your repository.
 
 **Other CI systems:**
 
