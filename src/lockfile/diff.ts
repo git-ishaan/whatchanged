@@ -60,15 +60,26 @@ export function changedRanges(before: Installed, after: Installed): PackageRange
 }
 
 /**
- * The line that records name@version: the first line holding the version within three lines of one naming the package.
- * Covers every supported format ("node_modules/x": {...  "version": "1.2.3", x@1.2.3:, x@^1: + version "1.2.3").
- * ponytail: a text search, not a position from the parsers; good enough to put a SARIF alert on the changed line.
+ * The line that records name@version. First the package's own entry: "name@1.2.3" or "name@npm:1.2.3" (pnpm, Yarn,
+ * bun), or the "version" line under "node_modules/name" (npm). Failing that, any line with the version within three
+ * lines of one naming the package. ponytail: a text search, not a position from the parsers; enough to put a SARIF
+ * alert on the changed line.
  */
 export function lockfileLine(text: string, name: string, version: string): number | undefined {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  const v = `${esc(version)}(?:[^\\w.+-]|$)`;
+  const own = new RegExp(`(?:^|["'/\\s])${esc(name)}@(?:npm:)?${v}`);
+  const npmKey = new RegExp(`"(?:[^"]*/)?node_modules/${esc(name)}"\\s*:`);
   const named = new RegExp(`(?:^|["'/\\s])${esc(name)}(?:["'@:]|$)`);
-  const versioned = new RegExp(`(?:^|[^\\w.+-])${esc(version)}(?:[^\\w.+-]|$)`);
+  const versioned = new RegExp(`(?:^|[^\\w.+-])${v}`);
   const lines = text.split("\n");
+  let keyAt = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i] as string;
+    if (own.test(l)) return i + 1;
+    if (npmKey.test(l)) keyAt = i;
+    else if (i - keyAt <= 3 && /"version"\s*:/.test(l) && versioned.test(l)) return i + 1;
+  }
   let nameAt = Number.NEGATIVE_INFINITY;
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i] as string;
