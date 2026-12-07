@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { changedRanges, lockfileChanges } from "../src/lockfile/diff.js";
+import { dependencyPaths } from "../src/lockfile/graph.js";
 import { type Installed, type LockfileKind, parseLockfile } from "../src/lockfile/parse.js";
 import { type FakeRegistry, fakeRegistry, run } from "./helpers.js";
 
@@ -66,6 +67,46 @@ describe("lockfile parsers (A7)", () => {
 
   it("explains a lockfile it can't read", () => {
     assert.throws(() => parseLockfile("npm", "{ not json", "package-lock.json"), /Couldn't read package-lock\.json/);
+  });
+});
+
+describe("dependency paths (SF4)", () => {
+  const PACKAGE_JSON = JSON.stringify({ dependencies: { "@types/ms": "0.7.34", debug: "4.3.5", "left-pad": "1.3.0", ms: "2.1.3" } });
+  for (const f of FORMATS) {
+    it(`follows ${f.dir} ${f.file} from the project to each package`, () => {
+      const via = dependencyPaths(f.kind, read(f.dir, "after", f.file), f.dir === "yarn" ? PACKAGE_JSON : undefined);
+      assert.deepEqual(via("ms", "2.1.2"), ["debug"], "ms 2.1.2 is debug's own copy");
+      assert.deepEqual(via("ms", "2.1.3"), []);
+      assert.deepEqual(via("debug", "4.3.5"), []);
+      assert.equal(via("nope", "1.0.0"), undefined);
+    });
+  }
+
+  it("resolves npm nesting upward, through workspaces, and picks the shortest chain", () => {
+    const lock = JSON.stringify({
+      lockfileVersion: 3,
+      packages: {
+        "": { name: "app", workspaces: ["packages/*"], dependencies: { express: "^4" } },
+        "packages/web": { name: "web", dependencies: { react: "^18" } },
+        "node_modules/web": { resolved: "packages/web", link: true },
+        "node_modules/express": { version: "4.0.0", dependencies: { "body-parser": "^1" } },
+        "node_modules/express/node_modules/body-parser": { version: "1.0.0", dependencies: { qs: "^6", bytes: "^3" } },
+        "node_modules/qs": { version: "6.0.0" },
+        "node_modules/react": { version: "18.0.0", dependencies: { "loose-envify": "^1" } },
+        "node_modules/loose-envify": { version: "1.0.0", dependencies: { "js-tokens": "^4" } },
+        "node_modules/js-tokens": { version: "4.0.0" },
+        "node_modules/bytes": { version: "3.0.0" },
+      },
+    });
+    const via = dependencyPaths("npm", lock);
+    assert.deepEqual(via("qs", "6.0.0"), ["express", "body-parser"]);
+    assert.deepEqual(via("js-tokens", "4.0.0"), ["react", "loose-envify"], "a workspace's dependencies count as direct");
+    assert.deepEqual(via("react", "18.0.0"), []);
+  });
+
+  it("gives up quietly on a lockfile it can't follow", () => {
+    assert.equal(dependencyPaths("npm", "{ not json")("a", "1.0.0"), undefined);
+    assert.equal(dependencyPaths("yarn", read("yarn", "after", "yarn.lock"))("ms", "2.1.2"), undefined, "Yarn 1 needs package.json");
   });
 });
 
@@ -132,6 +173,11 @@ describe("--lockfile-diff in a git repository (A7)", () => {
         assert.equal(range.lockfile?.file, lockPath);
         assert.ok(lines[(range.lockfile?.line ?? 0) - 1]?.includes(range.to), `${f.dir} ${range.name}@${range.to}: line ${range.lockfile?.line}`);
       }
+      assert.deepEqual(
+        changes.ranges.map((x) => x.via),
+        changes.ranges.map(() => (f.dir === "yarn" ? undefined : [])),
+        "every update here is a direct dependency; Yarn 1 needs the package.json this repository doesn't have",
+      );
       const sarif = JSON.parse((await run(["--lockfile-diff", "main..update", "--registry", registry.url, "--no-cache", "--sarif"], { cwd: repo })).stdout);
       const leftPad = changes.ranges.find((x) => x.name === "left-pad");
       assert.deepEqual(
@@ -140,6 +186,30 @@ describe("--lockfile-diff in a git repository (A7)", () => {
       );
     });
   }
+
+  it("says which direct dependency pulls in a transitive update (SF4)", async () => {
+    const lock = (ms: string) =>
+      JSON.stringify({
+        lockfileVersion: 3,
+        packages: { "": { dependencies: { debug: "4.3.4" } }, "node_modules/debug": { version: "4.3.4", dependencies: { ms: "^2.1.2" } }, "node_modules/ms": { version: ms, resolved: `https://registry.npmjs.org/ms/-/ms-${ms}.tgz` } },
+      });
+    const repo = mkdtempSync(join(tmpdir(), "whatchanged-via-"));
+    repos.push(repo);
+    git(repo, "init", "-q", "-b", "main");
+    git(repo, "config", "user.email", "ci@example.com");
+    git(repo, "config", "user.name", "ci");
+    writeFileSync(join(repo, "package-lock.json"), lock("2.1.2"));
+    git(repo, "add", "-A");
+    git(repo, "commit", "-qm", "before");
+    writeFileSync(join(repo, "package-lock.json"), lock("2.1.3"));
+    const r = await run(["--lockfile-diff", "main..", "--registry", registry.url, "--no-cache", "--plain"], { cwd: repo });
+    assert.match(r.stdout, /\[ok\] ms 2\.1\.2 -> 2\.1\.3/, r.stderr);
+    assert.match(r.stdout, /pulled in by +debug\n/);
+    const md = (await run(["--lockfile-diff", "main..", "--registry", registry.url, "--no-cache", "--markdown"], { cwd: repo })).stdout;
+    assert.match(md, /ms\*\* 2\.1\.2 → 2\.1\.3: no new capabilities; provenance [^;]+; via debug$/m);
+    const json = JSON.parse((await run(["--lockfile-diff", "main..", "--registry", registry.url, "--no-cache", "--json"], { cwd: repo })).stdout);
+    assert.deepEqual(json.packages[0].via, ["debug"]);
+  });
 
   it("compares against the working tree when head is empty", () => {
     const repo = repoWith(FORMATS[0] as (typeof FORMATS)[number]);

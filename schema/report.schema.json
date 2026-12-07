@@ -103,6 +103,7 @@
           "additionalProperties": false,
           "properties": { "from": { "type": ["string", "null"] }, "to": { "type": ["string", "null"] } }
         },
+        "via": { "type": "array", "items": { "type": "string" }, "description": "Lockfile mode: the packages that pull this one in, from a direct dependency down; empty when it is a direct dependency" },
         "published": { "type": "string", "description": "When the new version was published (ISO 8601)" },
         "signals": {
           "type": "array",

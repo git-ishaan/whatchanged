@@ -119,6 +119,8 @@ export interface PackageDiff {
   published?: string;
   signals: Signal[];
   entryPoints: EntryChange[];
+  /** Lockfile mode (SF4): the chain of packages that pulls this one in, starting at a direct dependency; [] when it is one. */
+  via?: string[];
 }
 
 export interface Skipped {

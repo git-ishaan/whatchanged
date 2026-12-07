@@ -13,6 +13,8 @@ export interface PackageRange {
   to: string;
   /** In lockfile mode: the lockfile and the line that records the new version, for SARIF locations. */
   lockfile?: { file: string; line?: number };
+  /** In lockfile mode (SF4): the packages that pull this one in, from the project's direct dependency down; [] when direct. */
+  via?: string[];
 }
 
 /**
@@ -82,6 +84,7 @@ export class Comparer {
     const publisher = { from: from ? publisherOf(from.manifest) : null, to: publisherOf(to.manifest) };
     if (publisher.from || publisher.to) diff.publisher = publisher;
     if (published !== undefined) diff.published = new Date(published).toISOString();
+    if (range.via) diff.via = range.via;
     if (this.source) {
       const check = await checkSource(to.manifest, to.paths, this.source);
       // A file that wasn't in the source and is new in this version is the shape of a publish-time injection.

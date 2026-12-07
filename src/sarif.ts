@@ -48,7 +48,7 @@ export function toSarif(report: Report, locate: (name: string, to: string) => Lo
   };
 
   for (const p of report.packages) {
-    const title = `${p.name} ${p.from ?? "(new)"} → ${p.to}`;
+    const title = `${p.name} ${p.from ?? "(new)"} → ${p.to}${p.via?.length ? ` (via ${p.via.join(" > ")})` : ""}`;
     const page = { uri: `https://www.npmjs.com/package/${p.name}/v/${p.to}` };
     const file = (path: string, line: number) => ({ uri: fileUrl(p, path, line).replace(/#L\d+$/, ""), line });
     for (const c of p.added) {

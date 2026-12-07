@@ -164,7 +164,7 @@ function parseBun(text: string): Installed {
   return out;
 }
 
-function stripTrailingCommas(text: string): string {
+export function stripTrailingCommas(text: string): string {
   let out = "";
   let inString = false;
   for (let i = 0; i < text.length; i++) {

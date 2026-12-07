@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { PackageRange } from "../compare.js";
 import type { Skipped } from "../model.js";
 import { compareVersions } from "../registry.js";
+import { dependencyPaths } from "./graph.js";
 import { type Installed, LockfileError, lockfileKind, parseLockfile } from "./parse.js";
 
 export interface LockfileChanges {
@@ -35,10 +36,13 @@ export function lockfileChanges(cwd: string, refs: string, only?: string): Lockf
     const before = readAt(root, base, path);
     const after = head ? readAt(root, head, path) : readWorkingTree(root, path);
     if (after === undefined) continue; // lockfile deleted
+    const pkgPath = path.includes("/") ? `${path.slice(0, path.lastIndexOf("/"))}/package.json` : "package.json";
+    const via = dependencyPaths(kind, after, kind === "yarn" ? (head ? readAt(root, head, pkgPath) : readWorkingTree(root, pkgPath)) : undefined);
     const ranges = changedRanges(before === undefined ? new Map() : parseLockfile(kind, before, path), parseLockfile(kind, after, path));
     for (const r of ranges) {
       const line = lockfileLine(after, r.name, r.to);
-      byKey.set(`${r.name}@${r.from}..${r.to}`, { ...r, lockfile: line === undefined ? { file: path } : { file: path, line } });
+      const chain = via(r.name, r.to);
+      byKey.set(`${r.name}@${r.from}..${r.to}`, { ...r, lockfile: line === undefined ? { file: path } : { file: path, line }, ...(chain ? { via: chain } : {}) });
     }
   }
   const ranges = [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name) || compareVersions(a.to, b.to));

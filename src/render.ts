@@ -29,6 +29,7 @@ export function renderText(report: Report, opts: TextOptions): string {
       const tail = risk ? `  ${paint(RISK_COLOR[risk], `(${risk})`)}` : "";
       lines.push(`       ${sign} ${label.padEnd(labelWidth)} ${at.padEnd(whereWidth)}   ${what}${tail}`);
     }
+    if (p.via?.length) lines.push(`         ${"pulled in by".padEnd(labelWidth)} ${p.via.join(" > ")}`);
     lines.push(`         ${"provenance".padEnd(labelWidth)} ${provenanceText(p)}`);
     if (p.source) {
       const risk = p.source.newMissing?.length ? `  ${paint(RISK_COLOR.review, "(review)")}` : "";
@@ -60,6 +61,7 @@ export function renderMarkdown(report: Report): string {
       for (const u of p.unscanned) out.push(`| ? | not scanned | ${escape(u.reason)} | \`${code(u.file)}\` | review |`);
       out.push("");
     }
+    if (p.via?.length) out.push(`Pulled in by ${p.via.map((n) => `\`${code(n)}\``).join(" > ")}.`, "");
     out.push(`Provenance: ${provenanceText(p)}.`, "");
     if (p.source) out.push(`Source: ${sourceText(p)}.`, "");
     for (const sig of p.signals) out.push(`${SIGNAL_LABELS[sig.kind][0]?.toUpperCase()}${SIGNAL_LABELS[sig.kind].slice(1)}: ${escape(sig.message)}${sig.risk === "info" ? "" : ` (${sig.risk})`}.`, "");
@@ -67,7 +69,7 @@ export function renderMarkdown(report: Report): string {
   }
   if (quiet.length > 0) {
     const rows = quiet.map((p) => {
-      const extra = [...p.signals.map((sig) => escape(sig.message)), ...(p.entryPoints.length ? [`entry points ${escape(entryText(p.entryPoints, "→"))}`] : [])];
+      const extra = [...(p.via?.length ? [`via ${escape(p.via.join(" > "))}`] : []), ...p.signals.map((sig) => escape(sig.message)), ...(p.entryPoints.length ? [`entry points ${escape(entryText(p.entryPoints, "→"))}`] : [])];
       return `- ✅ **${escape(p.name)}** ${p.from ?? "(new)"} → ${p.to}: ${verdictText(p)}${p.added.length ? ` (${p.added.length} info)` : ""}; provenance ${provenanceText(p)}${p.source ? `; source ${sourceText(p)}` : ""}${extra.map((e) => `; ${e}`).join("")}`;
     });
     if (flagged.length > 0 && quiet.length > 3) out.push(`<details><summary>${quiet.length} with no new capabilities</summary>`, "", ...rows, "", "</details>");
