@@ -3,7 +3,7 @@
 ## 1. Install and requirements
 
 - Node.js 22.18 or newer, and git for `--lockfile-diff`.
-- `npm install -g whatchanged`, or run it once with `npx whatchanged`.
+- `npm install -g whatchanged-cli` (the command is `whatchanged`), or run it once with `npx whatchanged-cli`.
 - Network access to the npm registry. Nothing else: no account, no token, no config file.
 
 ## 2. Quick start
@@ -144,7 +144,7 @@ steps:
   - uses: actions/checkout@v4
     with:
       fetch-depth: 0
-  - run: npx whatchanged --lockfile-diff "origin/${{ github.base_ref }}..HEAD" --sarif > whatchanged.sarif || [ $? -eq 1 ]
+  - run: npx whatchanged-cli --lockfile-diff "origin/${{ github.base_ref }}..HEAD" --sarif > whatchanged.sarif || [ $? -eq 1 ]
   - uses: github/codeql-action/upload-sarif@v4
     with:
       sarif_file: whatchanged.sarif
@@ -155,7 +155,7 @@ Outside lockfile mode, results point at the package file on unpkg or the version
 **Other CI systems:**
 
 ```bash
-npx whatchanged --lockfile-diff "origin/main..HEAD" --fail-on high --markdown > whatchanged.md
+npx whatchanged-cli --lockfile-diff "origin/main..HEAD" --fail-on high --markdown > whatchanged.md
 ```
 
 ## 6. Troubleshooting

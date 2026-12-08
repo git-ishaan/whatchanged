@@ -39,3 +39,4 @@ One line each: decision — reason — date.
 - SF3 entry-point changes are info; an install script's file is hashed so a changed file under the same command shows up — main/exports refactors are routine, and the code in those files is already rated by capability — 2026-12-08
 - SF5 SARIF carries only review and high items; in lockfile mode results point at the lockfile line found by a text search near the package name — code scanning needs a location in the repository, and info items would flood the alert list — 2026-12-08
 - A package with no new capabilities is marked ⚠️ when anything else is review or high (fresh release, new unsourced files), not only on lost provenance — 2026-12-08
+- Published on npm as `whatchanged-cli`; the command stays `whatchanged` — npm refused `whatchanged` as too similar to the existing `what-changed`; same pattern as benchcard-cli — 2026-12-08

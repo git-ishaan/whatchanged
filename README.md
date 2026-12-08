@@ -3,7 +3,7 @@
 **See what a dependency update can now do that it couldn't before:** new network access, file writes, processes, environment reads, dynamic code, obfuscation and install scripts, read from the published code of both versions.
 
 ```
-$ npx whatchanged axios@0.27.2..1.0.0
+$ npx whatchanged-cli axios@0.27.2..1.0.0
 
 whatchanged: 1 dependency update
 
@@ -23,7 +23,7 @@ whatchanged: 1 dependency update
 <sub>Real output. axios 1.0.0 accidentally published its build scripts and test config; whatchanged shows exactly that.</sub>
 
 ```bash
-npm install -g whatchanged     # Node 22.18+; or run it once with: npx whatchanged
+npm install -g whatchanged-cli   # Node 22.18+; the command is whatchanged. Or run it once: npx whatchanged-cli
 ```
 
 ## What it shows you

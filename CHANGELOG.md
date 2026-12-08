@@ -4,6 +4,8 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 
 ## [0.1.0] - 2026-12-08
 
+Published on npm as `whatchanged-cli` (npm refused `whatchanged` as too similar to `what-changed`). The command is `whatchanged`.
+
 ### Added
 
 - `whatchanged name@old..new`, `name@version` and `name`: compare two published npm versions by what their code can do (network, file writes, processes, environment reads, dynamic code, native code, install scripts, obfuscation signals and new URLs), with file and line.
