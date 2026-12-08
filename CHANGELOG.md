@@ -2,7 +2,7 @@
 
 All notable changes are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [semantic versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.0] - 2026-12-08
 
 ### Added
 
@@ -22,3 +22,5 @@ All notable changes are documented here. The format follows [Keep a Changelog](h
 - Entry-point diff: changes to `main`, `bin`, `exports` and the file each install script runs, including a changed install file under the same command.
 - `--sarif`: SARIF 2.1.0 for code scanning; in lockfile mode each result points at the lockfile line of the update.
 - Safe in-memory tarball reading with integrity checks, path-traversal rejection and size limits. Package code is never run.
+
+[0.1.0]: https://github.com/git-ishaan/whatchanged/releases/tag/v0.1.0
