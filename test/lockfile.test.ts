@@ -167,7 +167,7 @@ describe("--lockfile-diff in a git repository (A7)", () => {
       assert.equal(r.code, 1);
 
       // SF5: each update knows the lockfile line that records it, and SARIF results land there.
-      const lockPath = join(f.dir === "pnpm" ? "packages/app" : "", f.file);
+      const lockPath = f.dir === "pnpm" ? `packages/app/${f.file}` : f.file; // git paths use forward slashes on every OS
       const lines = readFileSync(join(repo, lockPath), "utf8").split("\n");
       for (const range of changes.ranges) {
         assert.equal(range.lockfile?.file, lockPath);
@@ -182,7 +182,7 @@ describe("--lockfile-diff in a git repository (A7)", () => {
       const leftPad = changes.ranges.find((x) => x.name === "left-pad");
       assert.deepEqual(
         sarif.runs[0].results.map((x: { ruleId: string; locations: unknown[] }) => [x.ruleId, x.locations[0]]),
-        [["network", { physicalLocation: { artifactLocation: { uri: lockPath.replace(/\\/g, "/"), uriBaseId: "%SRCROOT%" }, region: { startLine: leftPad?.lockfile?.line } } }]],
+        [["network", { physicalLocation: { artifactLocation: { uri: lockPath, uriBaseId: "%SRCROOT%" }, region: { startLine: leftPad?.lockfile?.line } } }]],
       );
     });
   }
