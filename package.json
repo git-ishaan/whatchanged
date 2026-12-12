@@ -44,7 +44,7 @@
     "prepare": "npm run build"
   },
   "dependencies": {
-    "@babel/parser": "8.0.8",
+    "@babel/parser": "8.1.6",
     "yaml": "2.9.1"
   },
   "devDependencies": {
